@@ -105,7 +105,10 @@ that capture or more work signal will improve the next run. Do not error.
 
 2. **Read scoped effective facts.**
    - Run the shared `read-report --report daily` entry for each requested date, with start=end.
-   - Use its groups, project views, correction history, states and diagnostics.
+   - Use its groups, project views, correction history, states, `unscanned_sessions`, and diagnostics.
+   - If `unscanned_sessions` is non-empty, follow the Unscanned Session Radar rule in
+     `references/reporting-narrative-contract.md`: briefly notify the user before finalizing
+     a thin or `limited` report (or offer batch period recovery via `tracework_sessions.py list-day`).
    - Apply its failure and write policy before continuing. A partial read returns
      a conversation draft unless saving that incomplete draft was requested.
 
@@ -137,7 +140,9 @@ that capture or more work signal will improve the next run. Do not error.
    - Vault mode: use only `<this-skill>/scripts/update_daily_note.py` with the
      previously read whole-file hash and per-group bodies, as described in
      `daily-note-writing.md`. A conflict returns a conversation draft, never a
-     manual overwrite. Do not write an empty date section.
+     manual overwrite. Do not write an empty date section. When the write succeeds,
+     return the file path confirmation plus the clean 3–5 line IM / Standup snippet
+     (plain Markdown, no HTML `<details>` tags) from `daily-note-writing.md`.
    - No-vault or local first-run conversation mode: use the conversation shape
      in `daily-note-writing.md`. Do not invent a Daily Note path.
 

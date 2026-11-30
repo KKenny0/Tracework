@@ -37,10 +37,11 @@ Return one analysis object per reporting group:
 
 ## Goal Resolution
 
-Resolve goals before selecting changes:
+Check structured `project.commitments` from `read-report` first (alongside
+previous Weekly Markdown reports), then resolve goals before selecting changes:
 
 1. explicit current-request goal;
-2. confirmed prior-Weekly commitment;
+2. confirmed structured `project.commitments` or prior-Weekly commitment;
 3. explicit milestone, plan, or project-goal artifact;
 4. a raw entry's recorded local objective or constraint;
 5. bounded inference from raw motivation;
@@ -61,17 +62,17 @@ Resolve goals before selecting changes:
 }
 ```
 
-An empty source is `unknown`, not permission to invent a Why. Goals inferred
-after work remain `inferred`. An agent recommendation from the prior report
-remains `proposed`. Keep unrelated goal lanes separate even when they share a
-reporting group. Actions, commits, modules, and effort volume are evidence of
-work, not goal sources. If an unknown goal would change selection, grouping,
-the period judgment, or next priority, ask once; otherwise continue with the
-unknown boundary and do not claim goal progress.
+Keep empty sources `unknown`, post-work inferences `inferred`, and prior agent
+suggestions `proposed`. Keep unrelated goal lanes separate even within one
+reporting group. Actions, commits, modules, and effort volume are work
+evidence, not goal sources. Ask once only when an unknown goal changes
+selection, grouping, period judgment, or next priority; otherwise keep the
+unknown boundary without claiming goal progress.
 
 ## Prior Commitment Accounting
 
-Account for every prior-period item:
+Check structured `project.commitments` for this week first (alongside prior
+Weekly Markdown reports) and account for every prior-period item:
 
 ```json
 {
@@ -84,11 +85,11 @@ Account for every prior-period item:
 }
 ```
 
-No prior item may disappear. For replanned work, retain the former direction,
-evidence trigger, reason, and replacement direction. A rejected suggestion is
-not replanned work: retain its proposed origin and recorded rejection without
-forcing a goal-status value. Leave unsupported analysis statuses unset; the
-absence of a completion record establishes neither `not_started` nor `blocked`.
+Retain every prior item. Replanned work keeps its former direction, evidence
+trigger, reason, and replacement direction; a rejected suggestion keeps its
+`proposed` origin and recorded rejection rather than forcing a goal status.
+Leave unsupported statuses unset (a missing completion record establishes
+neither `not_started` nor `blocked`).
 
 ## Work Streams and Material Changes
 
@@ -166,22 +167,10 @@ change has a goal or `variance.kind: unplanned`; otherwise keep it in portfolio.
 
 ## Brief Projection
 
-**Brief only.** Do not create another analysis object. Keep in the body only
-what is necessary to reconstruct:
-
-```text
-goal state
-actual change
-material variance
-decision or support needed
-next commitment
-confidence boundary
-```
-
-For every candidate block, ask whether removing it changes judgment, action, or
-confidence. Keep it only when yes.
-
-Body admission:
+**Brief only.** Keep in the body only what is needed to reconstruct `goal state`,
+`actual change`, `material variance`, `decision or support needed`,
+`next commitment`, and `confidence boundary` (keep a block only if removing it
+changes judgment, action, or confidence):
 
 - changes a goal status;
 - explains a material block, replan, or displacement;
@@ -189,9 +178,18 @@ Body admission:
 - defines a next commitment and closure criterion;
 - qualifies a claim as limited, conflicting, or expected-only.
 
-Route complete prior-item accounting, remaining meaningful streams, compact
-claim evidence, provenance, coverage, and scope boundaries to the appendix. Use
-one fact in one expanded location. Do not use a fixed length or item count.
+Honor `profile.weekly_mode` from config:
+
+- `report` (default): manager/stakeholder-oriented brief focusing on goal
+  state, decision meaning, and remaining gates.
+- `tech`: engineering/tech-lead brief keeping the same truth boundaries and
+  appendix ledgers while admitting deeper mechanism detail, architecture
+  trade-off rationale, and Change Explanation Cards (`Before/After` or mechanism
+  view) when they clarify technical design choices for peers.
+
+Route full prior-item accounting, remaining meaningful streams, compact claim
+evidence, coverage, and scope boundaries to the appendix, placing each fact in
+one expanded location without fixed length or item counts.
 
 ## Evidence Candidates
 
@@ -297,20 +295,21 @@ Write the weekly judgment after selection. Synthesize the original goal or
 missing-source boundary, actual change, material variance, current decision, and
 largest remaining gate. Never combine work and personal judgments.
 
-Return only justified next commitments; do not force a count. Keep agreement to
-an action separate from agreement to its timing or acceptance conditions. Use
-only recorded closure criteria; if absent, say they are not recorded. Additional
-writer-suggested criteria remain `proposed`, not prerequisites for agreed work.
-Do not turn absent effect measurements into new tasks or gates. A next-week
-commitment needs supported next-week timing; retain undated actions as undated
-and other dated plans in their actual period. Preserve recorded parallel work
-and dependencies rather than deriving a new sequence from report order.
+Return only justified next commitments without forcing a count. Keep agreement
+to an action separate from agreement to its timing or closure criteria (if
+absent, state they are not recorded; writer-suggested criteria stay `proposed`).
+Next-week commitments require supported next-week timing; undated actions stay
+undated and parallel plans stay parallel. In vault mode, persist confirmed
+next-week commitments (`下周承诺` / confirmed `next_commitments`) via
+`tracework_raw.py upsert-commitments` (`source: "weekly_lock"`,
+`target_week: <next-ISO-week>`).
 
 ## Evidence
 
-- Raw entries establish recorded intent and status.
-- Source refs establish provenance.
-- Commits, tests, evals, issue states, and explicit source-of-truth files may
-  verify bounded claims.
-- General artifact dossiers are navigation or recorded context unless direct.
-- Conflicts remain visible and lower confidence.
+- Apply the five truth layers (`recorded intent`, `implemented structure`,
+  `tested behavior`, `observed effect`, `target design`) and three evidence
+  grades (`verified`, `recorded`, `limited`) from `reporting-narrative-contract.md`.
+- Raw entries establish recorded intent and status; source refs establish
+  provenance; commits, tests, evals, issues, and explicit source-of-truth files
+  verify bounded claims. General artifact dossiers provide navigation or
+  recorded context unless direct; conflicts stay visible and lower confidence.

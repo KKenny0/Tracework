@@ -10,14 +10,15 @@ When `session_scan.enabled: true`, it records only session id, runtime, cwd
 history, transcript pointer, and observation timestamps under
 `~/.tracework/session-index/`.
 
-The hook is opt-in and best-effort:
+The hook is best-effort and metadata-only:
 
-- Default configuration is disabled.
+- Recommended default in global config is `session_scan.enabled: true`
+  (`retention_days: 30`); setting `enabled: false` or omitting it makes the hook
+  a no-op.
 - Codex requires the user to review and trust the bundled command hook.
 - Claude and Codex may disable hooks through host or organization policy.
 - Missing config, missing transcript pointers, or helper failures leave the
   session unchanged and never block Stop.
-- Setting `session_scan.enabled: false` makes the hook a no-op.
 
 Transcript content is read only after the user invokes Capture Day. Manual
 session-end capture and checkpoint capture remain independent of this index.
@@ -73,70 +74,75 @@ Resolve `{vault}` using the standard priority order:
 Use the bundled helper when available. Each helper call requires the JSON to be
 on disk as a file; the scripts read `--entry` and `--artifact` paths, not stdin.
 
-## Raw Entry Write Path
+## Atomic Capture Fast Path (Preferred)
 
-Resolve config first:
+For standard session-end, checkpoint, and goal capture, use the two atomic
+commands in `tracework_raw.py`:
 
-```bash
-python <this-skill>/scripts/tracework_raw.py resolve-config --cwd "$PWD"
-```
-
-Then use the Write tool, not bash heredoc, pipe, redirect, or `cat > file`, to
-write the entry JSON array to `{project}/.tracework/tmp-entry.json`. The Write
-tool guarantees the file content is flushed to disk before the helper reads it.
-
-Append the entry:
-
-```bash
-python <this-skill>/scripts/tracework_raw.py append-entry \
-  --entry .tracework/tmp-entry.json \
-  --cwd "$PWD"
-```
-
-The helper resolves config, calculates the ISO week, resolves the project slug,
-validates required fields, logs adaptive-depth warnings, and appends the entry
-object or array.
-
-Delete `.tracework/tmp-entry.json` only after append succeeds. If the helper
-fails, keep the temp file for debugging and fall back to Markdown output.
-
-## Artifact Dossier Write Path
-
-For each durable artifact dossier entry, follow the same Write -> call -> cleanup
-pattern:
-
-1. Use the Write tool to write the artifact JSON to
-   `{project}/.tracework/tmp-artifact.json`.
-2. Call the helper:
+1. **Preflight read** (returns config, slug, confirmed `reporting_group`,
+   current Git `repository_snapshot`, 28-day `active_work_streams`, `open_states`,
+   and `active_commitments`):
 
    ```bash
-   python <this-skill>/scripts/tracework_raw.py upsert-artifact \
-     --artifact .tracework/tmp-artifact.json \
+   python <this-skill>/scripts/tracework_raw.py prepare-capture --cwd "$PWD"
+   ```
+
+2. **Write unified payload** using the Write tool (never bash heredoc, pipe, or
+   redirect) to `{project}/.tracework/tmp-capture.json`:
+
+   ```json
+   {
+     "entries": [ ... ],
+     "artifacts": [ ... ],
+     "commitments": [ ... ]
+   }
+   ```
+
+   Omit empty keys or pass `[]`. Include `lifecycle_transition` with the exact
+   `subject` ID from `open_states` whenever this session closes a prior open
+   question, risk, or decision.
+
+3. **Atomic commit** (validates and writes entries, artifacts, and commitments,
+   auto-registers the project, deletes `.tracework/tmp-capture.json`, and
+   prints the formatted receipt):
+
+   ```bash
+   python <this-skill>/scripts/tracework_raw.py commit-capture \
+     --payload .tracework/tmp-capture.json \
      --cwd "$PWD"
    ```
 
-3. On success, delete `.tracework/tmp-artifact.json`.
+If the helper fails or times out (>10s), keep the temp file for debugging and
+return the Markdown fallback recap.
 
-If any helper call fails, fall back to Markdown output instead of blocking the
-recap.
+## Low-Level Subcommands (Targeted Operations)
 
-Artifact dossier JSON stays in the existing `{vault}/raw/artifacts/{slug}.json`
-path. Include dossier fields when known (`source_entry_refs`,
-`artifact_summary`, `last_seen`, `source_availability`, and
-`deletion_behavior`), but do not copy the full artifact text into the JSON.
+Use these single-surface helpers for Capture Day (`--date YYYY-MM-DD` historical
+writes), explicit corrections, or standalone Weekly commitment locking:
 
-## Auto-Registration
+- Resolve config: `python <this-skill>/scripts/tracework_raw.py resolve-config --cwd "$PWD"`
+- Append entries: write `{project}/.tracework/tmp-entry.json` via the Write tool, then run:
+  ```bash
+  python <this-skill>/scripts/tracework_raw.py append-entry \
+    --entry .tracework/tmp-entry.json \
+    --cwd "$PWD"
+  ```
+- Upsert artifact dossier: write `{project}/.tracework/tmp-artifact.json`, then run:
+  ```bash
+  python <this-skill>/scripts/tracework_raw.py upsert-artifact \
+    --artifact .tracework/tmp-artifact.json \
+    --cwd "$PWD"
+  ```
+- Upsert commitments: write `{project}/.tracework/tmp-commitments.json`, then run:
+  ```bash
+  python <this-skill>/scripts/tracework_raw.py upsert-commitments \
+    --commitments .tracework/tmp-commitments.json \
+    --cwd "$PWD"
+  ```
+- Register project: `python <this-skill>/scripts/tracework_raw.py register-project --cwd "$PWD"`
 
-After successfully appending entries, ensure the project is registered in the
-knowledge vault:
-
-```bash
-python <this-skill>/scripts/tracework_raw.py register-project --cwd "$PWD"
-```
-
-This is a best-effort side effect that keeps `{vault}/raw/projects.json` current
-for weekly and daily multi-project discovery. If the helper is unavailable or
-the call fails, do not block the recap.
+Delete temporary JSON files after each low-level call succeeds; keep them for
+debugging and fall back to Markdown on failure.
 
 ## Confirmation
 

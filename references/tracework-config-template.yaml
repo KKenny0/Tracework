@@ -4,6 +4,10 @@ knowledge_vault: /path/to/your/knowledge-vault
 profile:
   default_reporting_group: work
 
+session_scan:
+  enabled: true                      # metadata-only Stop-hook indexing (no transcript copies); set false to opt out
+  retention_days: 30
+
 # Optional overrides:
 # profile:
 #   report_language: mixed           # zh | en | mixed
@@ -11,9 +15,6 @@ profile:
 #   team_context: solo               # solo | team | mixed
 # artifact_index:
 #   enabled: true                    # defaults true
-# session_scan:
-#   enabled: false                   # opt in to metadata-only Stop-hook indexing
-#   retention_days: 30               # local manifests only; no transcript copies
 
 # Optional output paths:
 # daily_note:

@@ -5,14 +5,14 @@ description: >
   report-ready Tracework memory. Use this skill for "/tracework:capture" or when
   the user signals end of a work session, such as "收工", "今天到这", "done",
   "wrap up", "that's it for today", "好了", or "先这样". Also trigger on
-  explicit checkpoint or logging requests like "记录变更", "log changes",
-  "记一下今天做了什么", "记一下当前进展", or "checkpoint". The skill dynamically
-  routes the session to lite, standard, or deep capture depth; explicit
-  "/tracework:capture lite|standard|deep" wording overrides that route. Use day
-  mode for "/tracework:capture day", "扫描今天的会话", "补录今天", or "capture
-  today". Also use for explicit correction of a stored fact ("原记录记错了",
-  "更正这条记录"). Do NOT trigger when the user is simply saying goodbye or switching
-  topics.
+  explicit checkpoint, goal, or logging requests like "记录变更", "log changes",
+  "记一下今天做了什么", "记一下当前进展", "checkpoint", "这周目标是...", or
+  "/tracework:capture goal". The skill dynamically routes the session to lite,
+  standard, or deep capture depth; explicit "/tracework:capture lite|standard|deep"
+  wording overrides that route. Use day mode for "/tracework:capture day",
+  "扫描今天的会话", "补录今天", or "capture today". Also use for explicit
+  correction of a stored fact ("原记录记错了", "更正这条记录"). Do NOT trigger
+  when the user is simply saying goodbye or switching topics.
 ---
 
 # Adaptive-Depth Session Recap
@@ -61,63 +61,64 @@ optional fields.
 
 1. **Detect mode and depth.**
    - For a mistaken stored fact, follow `references/capture-corrections.md`.
-     Wording edits change reports only; later real changes use lifecycle_transition.
+     Wording edits change reports only; later real changes use `lifecycle_transition`.
    - Default mode is session-end capture.
    - Use checkpoint mode for "checkpoint", "记一下当前进展", or
      `/tracework:capture checkpoint`.
-   - Use day mode for `/tracework:capture day [YYYY-MM-DD] [scope]` or its
-     natural-language triggers. Read `references/capture-day.md` and follow it
-     instead of extracting only the current conversation.
+   - Use goal capture when the user states a weekly/period goal or commitment
+     (such as "这周目标/主线是...", `/tracework:capture goal`), recording structured
+     items in the `"commitments"` array alongside any session entries.
+   - Use day mode for `/tracework:capture day [YYYY-MM-DD] [scope]` (or date
+     range `--start/--end` period recovery). Read `references/capture-day.md`.
    - Read `references/capture-routing.md`, then choose one session-level
-     `capture_depth`: `lite`, `standard`, or `deep`.
-   - Respect explicit depth overrides such as `/tracework:capture deep` or
-     "简单记一下". If no override exists, route from the session evidence.
+     `capture_depth`: `lite`, `standard`, or `deep` (respect explicit overrides).
 
-2. **Read recent project context before drafting.**
-   - Follow the Recent Project Context step in
-     `references/capture-entry-writing.md` before naming work streams or writing
-     entries. This also applies to checkpoint and each Capture Day project.
+2. **Preflight read & lifecycle closing check.**
+   - For session-end, checkpoint, or goal capture, run the single preflight helper:
+     `python <this-skill>/scripts/tracework_raw.py prepare-capture --cwd "$PWD"`
+     This returns resolved config, slug, confirmed `reporting_group`, current
+     Git `repository_snapshot`, 28-day `active_work_streams`, `open_states`, and
+     `active_commitments`. (For Capture Day's historical target dates, follow
+     `references/capture-entry-writing.md`'s Recent Project Context lookup.)
+   - Inspect `open_states` from `prepare-capture`. When this session answers an
+     existing open question (`open_question:raw:{slug}:{week}:{idx}:{q_idx}`),
+     mitigates/accepts a risk (`risk:raw:{slug}:{week}:{idx}`), or settles a
+     decision, bind its exact `subject` ID in `lifecycle_transition`
+     (`from: "open"`, `to: "answered" | "mitigated" | "accepted" | "chosen"`)
+     so resolved states close cleanly rather than lingering as zombie open states.
 
 3. **Extract signals.**
    - Read `references/capture-entry-writing.md`.
-   - Classify the primary archetype: `decision`, `repair`, `investigation`,
-     `build`, or `maintenance`.
-   - Build the supported explanation before filling fields, following the
-     entry-writing reference: goal, key cause or constraint, chosen action and
-     reason, result, and remaining gate. Preserve material changes of direction.
-   - Group related work into 1-3 entries. Use at most 5 entries for unusually
-     broad sessions.
-   - For normal session-end or checkpoint capture, resolve one immutable
-     committed-tree snapshot for code-backed entries as described in
-     `references/capture-entry-writing.md`. Never backfill Capture Day with the
-     repository's current `HEAD`.
+   - Classify the primary archetype (`decision`, `repair`, `investigation`,
+     `build`, or `maintenance`) and draft the standalone explanation before
+     filling fields. Group related work into 1-3 entries (at most 5 for broad
+     sessions).
+   - Reuse matching `active_work_streams` verbatim and attach the preflight
+     `repository_snapshot` to code-backed entries. Never backfill Capture Day
+     with today's `HEAD`.
+   - When the user stated a weekly/period goal or commitment, add a structured
+     commitment object (`target_week`, `statement`, `commitment_state: "confirmed"`,
+     `closure_criterion`, `source: "capture_goal"`).
 
-4. **Generate raw entries.**
-   - Include `capture_depth` on every new `session-recap` entry.
-   - Add the minimal `reporting` object only when the report boundary is clear.
-     Keep `work_stream` at the top level and do not pre-write channel-specific
-     Daily/Weekly/Monthly carry-forward prose.
-   - Add `artifact_context` and artifact dossier side effects only when the
-     session materially changed durable artifacts or routed to `deep`.
-   - For a durable design or architecture artifact, preserve a compact
-     recoverable digest in existing entry and dossier fields: why it exists,
-     its goal, final choice and shortest rationale, core objects and
-     relationships, material path or fallback, current-versus-target boundary,
-     and remaining gate. Do not copy the full document.
-   - When a local design source moved to a cloud document, keep the last local
-     path for provenance and add a typed `doc` source ref with the stable URL
-     and document or revision id when known.
-   - Do not assign report-local `O#`, `W#`, `D#`, or `E#` labels.
+4. **Generate raw payload.**
+   - Include `capture_depth` on every new `session-recap` entry; add minimal
+     `reporting` only when the boundary is clear.
+   - Add `artifact_context` and artifact dossiers only when the session
+     materially changed durable artifacts or routed to `deep` (compact recoverable
+     digest; preserve last local path + typed `doc` ref when moved to cloud).
+   - Leave report-local `O#`, `W#`, `D#`, `E#` labels unassigned.
 
-5. **Write or fallback.**
-   - Apply the standalone-reading and source-fidelity checks in
-     `references/capture-entry-writing.md` before persistence.
+5. **Atomic commit or fallback.**
+   - Pass both standalone-reading and source-fidelity checks in
+     `references/capture-entry-writing.md`.
    - Read `references/capture-operations.md`.
-   - Use `tracework_raw.py append-entry` as the canonical write path.
-   - Upsert artifact dossiers when warranted and enabled.
-   - Register the project as a best-effort side effect.
-   - If config or helper calls fail, return the Markdown recap instead of
-     blocking the user.
+   - Write `{project}/.tracework/tmp-capture.json` containing
+     `{"entries": [...], "artifacts": [...], "commitments": [...]}` and commit
+     atomically via `tracework_raw.py commit-capture --payload .tracework/tmp-capture.json --cwd "$PWD"`.
+     (`commit-capture` validates and commits all three surfaces, auto-registers
+     the project, removes the temp payload, and returns the formatted receipt.)
+   - If no vault is configured or helper calls fail, return the Markdown recap
+     instead of blocking the user.
 
 ## Output Policy
 

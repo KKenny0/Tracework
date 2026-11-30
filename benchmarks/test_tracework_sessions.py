@@ -410,6 +410,63 @@ class SessionScanTest(unittest.TestCase):
             64 * 1024,
         )
 
+    def test_list_period_and_list_day_range_return_unscanned_dates_without_reading_transcripts(self) -> None:
+        # Missing transcript proves list-day/list-period never open transcript files.
+        missing_transcript = self.root / "never-opened.jsonl"
+        manifest_dir = self.index / "codex"
+        manifest_dir.mkdir(parents=True, exist_ok=True)
+        tz = dt.datetime.now().astimezone().tzinfo
+        day1 = (dt.date.fromisoformat(TARGET_DATE) - dt.timedelta(days=2)).isoformat()
+        day2 = (dt.date.fromisoformat(TARGET_DATE) - dt.timedelta(days=1)).isoformat()
+        day3 = TARGET_DATE
+        last_seen = dt.datetime.fromisoformat(f"{day3}T16:00:00").replace(tzinfo=tz).isoformat(timespec="seconds")
+        first_seen = dt.datetime.fromisoformat(f"{day1}T09:00:00").replace(tzinfo=tz).isoformat(timespec="seconds")
+        stale_day3 = dt.datetime.fromisoformat(f"{day3}T12:00:00").replace(tzinfo=tz).isoformat(timespec="seconds")
+        done_day1 = dt.datetime.fromisoformat(f"{day1}T18:00:00").replace(tzinfo=tz).isoformat(timespec="seconds")
+
+        manifest = {
+            "schema_version": "tracework.session_index.v1",
+            "runtime": "codex",
+            "session_id": "multi-day",
+            "transcript_path": str(missing_transcript),
+            "first_seen_at": first_seen,
+            "last_seen_at": last_seen,
+            "cwd_history": [{"cwd": str(self.work), "first_seen_at": first_seen, "last_seen_at": last_seen}],
+            "scanned_through": {day1: done_day1, day3: stale_day3},
+        }
+        (manifest_dir / "multi-day.json").write_text(json.dumps(manifest), encoding="utf-8")
+
+        personal_manifest = {
+            "schema_version": "tracework.session_index.v1",
+            "runtime": "codex",
+            "session_id": "personal-multi",
+            "transcript_path": str(missing_transcript),
+            "first_seen_at": first_seen,
+            "last_seen_at": last_seen,
+            "cwd_history": [{"cwd": str(self.personal), "first_seen_at": first_seen, "last_seen_at": last_seen}],
+            "scanned_through": {},
+        }
+        (manifest_dir / "personal-multi.json").write_text(json.dumps(personal_manifest), encoding="utf-8")
+
+        for subcmd in ("list-day", "list-period"):
+            res = json.loads(
+                self.run_helper(
+                    subcmd, "--start", day1, "--end", day3, "--scope", "work"
+                ).stdout
+            )
+            self.assertEqual(res["start"], day1)
+            self.assertEqual(res["end"], day3)
+            self.assertEqual(len(res["sessions"]), 1)
+            session = res["sessions"][0]
+            self.assertEqual(session["session_id"], "multi-day")
+            self.assertEqual(session["unscanned_dates"], [day2, day3])
+
+        # Without --start/--end, list-day keeps exact single-day schema (no start/end/unscanned_dates keys).
+        single = self.list_day("work")
+        self.assertEqual(single["date"], TARGET_DATE)
+        self.assertNotIn("start", single)
+        self.assertNotIn("unscanned_dates", single["sessions"][0])
+
 
 if __name__ == "__main__":
     unittest.main()

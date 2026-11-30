@@ -145,7 +145,7 @@ class ScopeTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory(prefix='tracework-scope-')
         self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = Path(temp.name).resolve()
         self.project = self.root / 'project'
         self.project.mkdir()
         home = patch.object(Path, 'home', return_value=self.root)

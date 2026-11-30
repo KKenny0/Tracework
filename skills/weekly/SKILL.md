@@ -33,51 +33,45 @@ brief template. Bare PPT/slides selects this mode only within a weekly request.
 ## Resolve Range, Scope, and Target
 
 - Default period: current Monday through today.
-- Use the shared `read-report --report weekly` entry with the target dates.
-  Add `--scope` only for explicit user choice; use its scope and selected projects.
-- Apply the shared contract's scope-before-selection rules to every input and
-  appendix. Explain excluded/empty scope without leaking titles or refs.
-  Implicit-local is current-project-only, conversation-only and unassigned;
-  never work. Keep all groups separate. A group does not imply a common goal.
-- Default brief/slides file: `{vault}/Work Diary/Weekly/{YYYY-WNN}.md`, unless
-  user/config overrides it. Only normal scoped vault runs write files. Quick,
-  no-vault and implicit-local runs always stay in conversation.
-- Ask before overwriting an existing file unless update/rewrite/overwrite is
-  already requested. Missing setup never blocks; optional cold-start hint once.
+- Run `read-report --report weekly` with target dates; add `--scope` only for
+  explicit user choice. Apply scope-before-selection rules to every input and
+  appendix. Implicit-local stays current-project-only, conversation-only and
+  unassigned. Keep all groups separate.
+- Default brief/slides path: `{vault}/Work Diary/Weekly/{YYYY-WNN}.md`. Honor
+  `profile.weekly_mode` (`report` default vs `tech` engineering brief). Only
+  normal scoped vault runs write files; ask before overwriting unless requested.
 
 ## Evidence Workflow
 
-1. Use the shared reader’s grouped facts, states and diagnostics. Apply its
-   failure and write policy: partial coverage defaults to a conversation draft.
-2. Apply the shared conversation admission rules.
-3. For brief/slides, read available previous Weekly commitments as editorial
-   context and explicit goal sources only as needed. Preserve confirmed versus
-   proposed. Artifact dossiers are optional navigation and recorded scope.
-4. Check uncovered git activity under the shared evidence boundary.
-5. No usable signal: return the coverage gap without padding or empty files.
+1. Use `read-report --report weekly` facts, `commitments`, states,
+   `unscanned_sessions`, and diagnostics. Partial coverage defaults to a
+   conversation draft.
+2. When `unscanned_sessions` is non-empty, notify the user before finalizing a
+   thin/`limited` report or offer `tracework_sessions.py list-period`.
+3. Admit scoped conversation facts.
+4. For brief/slides, resolve goals and prior commitments from `project.commitments`
+   first, then previous Weekly Markdown reports (`confirmed` vs `proposed`).
+5. Check uncovered git activity (`limited`); return coverage gap if empty.
 
 ## Quick
 
 Write one to seven concise bullets grounded in recorded changes, plus at most
 three carried-forward lines for material risks or unresolved decisions. One
-valid change is enough. No goal clarification question, slide candidates,
-diagrams, implementation narratives, or vault write. Include claim boundaries
-and a short coverage note when material; no need for report-local IDs.
+valid change is enough. No goal question, slide candidates, diagrams, or file
+write. Include claim boundaries and a short coverage note when material.
 
 ## Brief and Slides
 
 Follow the analysis contract for goal resolution, prior commitment accounting,
-work-stream merging, variance, portfolio coverage and evidence. Unknown goals
-stay unknown; ask at most once only when ambiguity changes selection or judgment.
-Do not claim an unknown goal advanced. Keep unrelated goal lanes separate.
-
-Brief applies Brief Projection and its template: one judgment per group, only
-body blocks that change judgment/action/confidence, complete coverage and
-provenance in the appendix. Slides branches before manager-oriented ranking:
-apply Result Selection and selected-source recovery from the slides contract,
-then the slide template. Do not produce a Brief before the deck.
+work-stream merging, variance, portfolio coverage and evidence. Ask at most once
+only when an unknown goal changes selection or judgment. Keep unrelated goal
+lanes separate. Brief applies Brief Projection and its template; Slides branches
+before manager ranking to apply Result Selection, selected-source reopen, and
+the slide template without producing a Brief first.
 
 ## Shared Gate
 
-Account for every prior commitment and replan; proposals remain proposals.
-Return paths and coverage, or clearly conversation-only output.
+Account for every prior commitment and replan; proposals remain proposals. When
+a vault-mode Weekly report delivers confirmed next-week commitments (`下周承诺`),
+persist them via `tracework_raw.py upsert-commitments` (`source: "weekly_lock"`,
+`target_week: <next-ISO-week>`). Return paths and coverage, or conversation output.

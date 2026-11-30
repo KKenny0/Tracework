@@ -2,22 +2,25 @@
 
 Use this reference after choosing `capture_depth`.
 
-## Recent Project Context
+## Recent Project Context & Lifecycle Preflight
 
-Before drafting session-end, checkpoint, or Capture Day entries:
+Before drafting entries:
 
-1. Resolve config with `tracework_raw.py resolve-config --cwd <project-root>`.
-   Without a vault, skip history lookup and use the fallback in step 4.
-   With a vault, resolve the slug with `tracework_raw.py project-slug
-   --cwd <project-root>`. For Capture Day, use each selected project's root,
-   not the launch directory. Confirm this project's assigned `reporting_group`
-   from its own project config or its matching project-registry entry; a global
-   `default_reporting_group` is a report preference, not project ownership.
-   Capture Day can use the project group returned by session classification.
-   If ownership is unassigned or ambiguous, use step 4 rather than widening scope.
-2. With a vault, read that project's effective entries for the 28 calendar days
-   ending on the capture target date (inclusive; start = target minus 27 days).
-   For historical recovery, use the requested work date, not today's date:
+1. **Normal session-end, checkpoint, or goal capture:** run the single
+   preflight command:
+
+   ```bash
+   python <this-skill>/scripts/tracework_raw.py prepare-capture --cwd "$PWD"
+   ```
+
+   This returns resolved config, `project_slug`, confirmed `reporting_group`,
+   current Git `repository_snapshot`, 28-day `active_work_streams`,
+   `open_states`, and `active_commitments`. Without a vault or when unassigned/blocked,
+   skip history lookup and use step 4.
+2. **Capture Day (historical date recovery):** resolve config and slug for each
+   selected `project_root`, confirm its assigned `reporting_group` (never infer
+   ownership from global `default_reporting_group`), and read effective entries
+   for the 28 calendar days ending on the target work date:
 
    ```bash
    python <this-skill>/scripts/tracework_raw.py read-report \
@@ -26,33 +29,26 @@ Before drafting session-end, checkpoint, or Capture Day entries:
      --project-slug <resolved-slug> --scope <confirmed-project-group>
    ```
 
-   Use the confirmed project group for every capture mode, even when the
-   default reporting group differs. Capture Day must also respect the user's
-   selected scan scope; a project excluded there is not eligible for this read.
-   `weekly` selects the existing read interface; it does not generate a report
-   or apply Daily's repo filter. Use only the selected project's `view.entries`
-   under `groups`, not correction history or superseded raw records. These are
-   effective facts known now for the requested work period; they are not proof
-   of what was known then. Use historical terms only when their meaning matches
-   the recovered source. The reader applies scope before opening raw bodies.
-3. Compare supported term definitions and `work_stream` values before drafting.
-   Reuse an existing work-stream value verbatim when it describes the same
-   continuing work. Mere word similarity is not enough. Give a genuinely new
-   stream a concise name; when it replaces an old stream, explain old → new and
-   why in `context`. This is a relationship for readers, not an automatic merge.
-   Keep `decision_threads` and lifecycle subjects unchanged: they identify
-   decision instances, not work-stream groups.
-4. No vault or no matching history: continue from supported session facts.
-   A blocked/partial/failed read, excluded project, or null view is not empty
-   history; state that continuity could not be checked and use only supported
-   grouping, leaving it absent if uncertain. Never guess a group to satisfy a field requirement. Do not widen
-   scope, register projects, write history, or advance watermarks for this read.
+   Use only the selected project's `view.entries` under `groups` (which are
+   effective facts known now, not proof of what was known then).
+3. **Reuse work streams & close open states:**
+   - Reuse an existing value from `active_work_streams` (or recent entries)
+     verbatim when it describes the same continuing work; if a genuinely new
+     stream replaces an old one, explain `old -> new` and why in `context`. Keep
+     `decision_threads` and lifecycle subjects separate from work-stream groups.
+   - **Lifecycle closing check:** inspect `open_states` returned by
+     `prepare-capture`. When this session answers an existing open question
+     (`open_question:raw:{slug}:{week}:{idx}:{q_idx}`), mitigates or accepts a
+     risk (`risk:raw:{slug}:{week}:{idx}`), or settles a decision, bind its exact
+     `subject` ID in `lifecycle_transition` (`from: "open"`,
+     `to: "answered" | "mitigated" | "accepted" | "chosen"`) so resolved states
+     close cleanly instead of lingering as zombie open states.
+4. **No vault or unavailable history:** continue from supported session facts;
+   leave uncertain `work_stream` absent rather than guessing. This read never
+   widens scope, registers projects, or advances scan watermarks.
 
-This bounded lookup does not prove a term or stream never existed earlier.
-When a known older definition is needed, use its precise locator within the
-same project and scope; do not scan the whole vault. Keep a short explanation
-in the new entry even when citing an older definition. Historical entries stay
-unchanged; this step improves only the entries being created.
+Keep a short explanation in the new entry even when referencing an older term
+or definition within the same project and scope. Historical entries stay unchanged.
 
 ## Archetype
 
@@ -70,117 +66,69 @@ is usually `decision`.
 
 ## Signal Extraction
 
-Extract only facts and decisions supported by the session. First make a private
-checklist of material facts: the goal, final choice and rationale, important
-rejected paths, scope and quotas, results with their comparison basis, and
-unresolved implementation, approval, release, or acceptance boundaries. Keep
-reported evidence distinct from what was directly checked. This checklist is a
-drafting aid, not an additional raw field or a user-facing step.
+Extract only session-supported facts and decisions. Build a short standalone
+explanation first—problem or goal, key cause or constraint, chosen action and
+rationale, observed result, and remaining gate—stating who acted on what and
+what changed in ordinary project language. Keep reported evidence distinct from
+directly checked results, preserve material changes of direction, and keep
+missing reasons unknown. A checkpoint needs only enough context to explain its
+new result.
 
-Then organize the work into a short explanation: the problem or goal, the key
-cause or constraint, the chosen action and its reason, the observed result, and
-the remaining gate.
-Ask who acted on what, what the action did, and what changed. Draft those
-relationships in ordinary project language before introducing internal labels.
-These are drafting questions, not a required visible template.
-Use the parts actually present in the source; missing reasons stay unknown.
-Chronology alone does not establish causality.
+Distribute that explanation across existing fields without repeating the full
+narrative:
 
-Keep a material change of direction and why it happened. For example, when a
-first approach fails and the session changes course, retain the evidence that
-changed the choice. A checkpoint needs just enough earlier context to explain
-its new result; it need not repeat the whole session.
-
-Then distribute that explanation across the existing fields:
-
-- `summary`: the concrete change or finding and the boundary reached
-- `context`: the problem and the shortest causal explanation needed to
-  understand the change
-- `motivation`: why the work was needed, when that adds to `context`
-- `impact`: the supported consequence, distinguishing observed from expected
+- `summary`: concrete change or finding and boundary reached
+- `context`: problem and shortest causal explanation
+- `motivation`: why the work was needed now, when it adds to `context`
+- `impact`: supported consequence, distinguishing observed from expected
 - `exploration_paths` and `abandoned_alternatives`: material attempts, results,
-  and choices with their reasons
-- `open_questions`: the remaining decision, evidence gap, or next useful action
-- evidence and artifact fields: locators and the detail needed to inspect claims
+  and rejection reasons
+- `open_questions`: remaining decision, evidence gap, or next useful action
+- `lifecycle_transition`: exact `subject` ID from `open_states` when closing an
+  existing open question, risk, or decision
+- `commitments` (payload array): when the user states a weekly/period goal or
+  commitment (`"这周目标/主线是..."`, `/tracework:capture goal`), record
+  `{"target_week": "YYYY-WNN", "statement": "...", "commitment_state": "confirmed", "closure_criterion": "...", "source": "capture_goal"}`
+- evidence and artifact fields: locators and detail needed to inspect claims
 
-When stated in the session, preserve the intended state change and acceptance
-gate. Keep a next step proposed unless the user explicitly committed to it.
-Optional fields do not require invented goals or additional questioning.
-Skip process-only noise unless it explains the durable signal.
+Keep proposed next steps proposed unless explicitly committed. Skip process
+noise unless it explains a durable signal.
 
 ## Standalone Explanation
 
-Write for a colleague who knows the project but did not attend the session.
-They should understand `summary` and `context` without opening a transcript,
-following evidence links, or decoding implementation names. These fields orient
-the reader; the rest of the entry supplies the decision and evidence detail.
+Write for a project colleague who did not attend the session so `summary` and
+`context` stand alone without transcripts, evidence links, or code decoding:
 
-- Describe who or what did what and what happened. Explain a necessary term on
-  first use through its behavior, then use that term consistently. A validator
-  name or an internal label is not an explanation of what it checks or changes.
-  Replace plan-item numbers with the task they refer to when the source states
-  that task; otherwise preserve the missing context as a limit.
-- Put the key cause beside its consequence. Preserve conditions, uncertainty,
-  and whether the explanation was observed, hypothesized, or only proposed.
-- Keep the current decision or implementation status and acceptance-blocking
-  limits beside the main result. When a local success leaves the overall goal
-  unproven, state both together instead of hiding the limit in `open_questions`.
-- Keep file counts, version strings, hashes, and error codes in evidence or
-  exploration fields unless a specific identifier is needed to distinguish
-  the subject. Explain such identifiers when they are needed in the main text.
-  Moving detail must not erase a material scope limit, request quota,
-  comparison basis, or implementation boundary.
-- Let each field add information. Present detailed evidence or numerical
-  comparisons once in the most suitable field. A short completion qualifier
-  may recur where needed; repeating the narrative obscures the result.
-- Use short sentences rather than packing several mechanisms and caveats into
-  one sentence. `deep` adds supported reasoning and trade-offs, not a longer
-  inventory of commands, files, and checks.
+- Explain necessary terms, abbreviations, code names, and metric denominators
+  inline on first use through their behavior; replace plan-item numbers with
+  the task when known, or mark missing context as a limit.
+- Put key cause beside consequence, and keep acceptance-blocking limits beside
+  local successes instead of hiding limits in `open_questions`.
+- Keep file counts, version strings, hashes, and error codes in detail fields
+  unless an identifier distinguishes the subject, while retaining material
+  scope limits, quotas, and comparison bases in the main text.
+- Prefer short sentences; `deep` adds supported trade-offs and reasoning, not
+  an inventory of commands, files, and checks.
 
-For example, a session might establish that one malformed import row caused a
-whole batch to be rejected. A locally tested proposal preserves valid rows and
-retries only invalid rows, but has not shipped.
+Example (one malformed import row rejected the whole batch; local tests support
+retrying only invalid rows, unshipped):
 
-Weak summary: "Validated selective repair closure; four-file plan pending."
-
-Useful summary: "A malformed row caused valid import rows to be rejected too;
-local tests support retrying only invalid rows, but the change has not shipped."
-
-The context should explain why the whole batch was rejected and why preserving
-valid rows is the proposed remedy, using only what the session established.
-The test count, validator name, and patch path remain available in the detail
-fields. This is an explanation pattern, not a required import workflow.
+- Weak: `"Validated selective repair closure; four-file plan pending."`
+- Useful: `"A malformed row caused valid import rows to be rejected too; local tests support retrying only invalid rows, but the change has not shipped."`
 
 ### Before Writing
 
-Run two separate checks on the drafted entry:
+Pass both checks before persistence (valid JSON alone does not pass):
 
-1. **Standalone reading:** using only `summary` and `context`, can a colleague
-   state what problem this addressed, what changed or was learned, and why?
-   Using the rest of the entry, can they state what the evidence supports and
-   what remains unresolved? Check project abbreviations, code names, colloquial
-   labels, and UI terms in every narrative field, including `impact` and
-   `abandoned_alternatives`. Explain necessary terms inline on first use in the
-   entry; an older reference supplements rather than replaces that explanation.
-   Expand metric abbreviations and state what denominators count and which
-   population/comparison they use. If the source does not define a term, use
-   supported plain language in `summary` and record the unresolved meaning as
-   a limit elsewhere; never invent a definition.
-   Check the recent-history result: known continuing work uses the exact prior
-   `work_stream`; new/replacement streams have supported reasons. Include
-   `work_stream` whenever its grouping is known, and leave it absent otherwise.
-2. **Source fidelity:** compare every material fact in the source checklist
-   with the whole entry. Preserve the final choice and rationale, material
-   rejected alternatives, scope and quotas, numbers with their comparison
-   basis, and unresolved implementation, approval, release, or acceptance
-   boundaries. Moving detail must not discard it. Distinguish a plan from
-   implementation, an offline replay from a new execution, and a reported
-   result from an independently checked one. Check causal links back to the
-   source; narrow unsupported causality instead of making the story sound
-   complete.
-
-Both checks must pass before persistence. Clear prose does not strengthen the
-evidence, and a valid JSON object does not prove either quality check passed.
+1. **Standalone reading:** using only `summary` and `context`, a colleague can
+   state the problem, what changed or was learned, and why; using the whole
+   entry, they can state what evidence supports and what remains unresolved.
+   Known continuing work reuses the exact prior `work_stream`.
+2. **Source fidelity:** every material fact—final choice and rationale, rejected
+   alternatives, scope/quotas, numbers with comparison basis, and unresolved
+   boundaries—survives without conflating plan with implementation, replay with
+   new execution, or reported claims with direct checks. Narrow unsupported
+   causality rather than smoothing the story.
 
 ## Raw Entry Shape
 
@@ -268,15 +216,9 @@ unresolvable commit as code-grounded evidence.
 
 ### Repository snapshot qualification
 
-For normal session-end and checkpoint capture, observe the current committed
-tree when the entry has a code-backed claim. Use Git's own immutable identifiers:
-
-```bash
-git rev-parse --show-toplevel
-git rev-parse --verify 'HEAD^{commit}'
-```
-
-When both commands succeed, add one `source_refs` item to each code-backed entry:
+For normal session-end and checkpoint capture, attach the `repository_snapshot`
+returned by `prepare-capture` (full committed `HEAD` object id and absolute
+repository root) to each code-backed entry in `source_refs`:
 
 ```json
 {
@@ -287,15 +229,10 @@ When both commands succeed, add one `source_refs` item to each code-backed entry
 }
 ```
 
-Do not inspect or summarize the code merely to create this locator. Do not store
-the branch as the locator: branches move, while the captured object id is
-immutable. The snapshot proves only the committed tree. It excludes staged,
-unstaged, and untracked work even when the session discussed those changes.
-
-Do not add a repository snapshot during Capture Day unless the recovered source
-already contains that historical snapshot. Reading today's `HEAD` would
-misrepresent the earlier session. Keep the older raw claim and its direct refs
-instead.
+Use only the committed object id (never branch names). The snapshot proves only
+the committed tree and excludes staged, unstaged, and untracked work. For
+Capture Day, keep the historical raw claim and direct refs without substituting
+today's `HEAD`.
 
 ## Reporting Metadata
 

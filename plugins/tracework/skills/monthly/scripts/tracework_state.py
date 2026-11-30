@@ -172,7 +172,11 @@ def project_states(entries, slug):
             diagnostics.append(f'{subject}: transition precedes subject; ignored')
             continue
         before = transition.get('from')
-        if state['state'] == 'conflict' or (before and before != state['state']):
+        matches_current = (
+            before == state['state']
+            or (before == 'identified' and subject.startswith('risk:') and state['state'] == 'open')
+        )
+        if state['state'] == 'conflict' or (before and not matches_current):
             state['state'] = 'conflict'
             diagnostics.append(f'{subject}: conflicting lifecycle transition')
         elif not before:

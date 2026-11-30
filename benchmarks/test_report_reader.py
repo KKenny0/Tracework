@@ -340,6 +340,189 @@ class ReportReader(unittest.TestCase):
         self.assertEqual(json.loads(no_vault.stdout)['signals']['raw_entries'], [])
         self.assertEqual(signals.read_bytes(), prior)
 
+    def test_prepare_capture_returns_streams_open_states_and_git_snapshot(self):
+        subprocess.run(['git', 'init'], cwd=self.cwd, check=True, capture_output=True)
+        subprocess.run(['git', 'config', 'user.email', 'dev@example.com'], cwd=self.cwd, check=True, capture_output=True)
+        subprocess.run(['git', 'config', 'user.name', 'Dev'], cwd=self.cwd, check=True, capture_output=True)
+        subprocess.run(['git', 'commit', '--allow-empty', '-m', 'init'], cwd=self.cwd, check=True, capture_output=True)
+
+        self.paths['current'].write_text(json.dumps([
+            {**self.fact('open risk', work_stream='stream-alpha', open_questions=['need gate?']), 'type': 'risk'},
+            self.fact('second fact', work_stream='stream-beta'),
+        ]))
+        self.write('vault/raw/commitments/current.json', [{
+            'id': 'c1', 'project_slug': 'current', 'target_week': '2026-W35',
+            'statement': 'Ship validator', 'commitment_state': 'confirmed',
+            'recorded_at': '2026-08-25T10:00:00+08:00',
+        }])
+
+        prep_hist = raw.prepare_capture(self.cwd, date_value='2026-08-26')
+        self.assertTrue(prep_hist['continuity_checked'])
+        self.assertEqual(prep_hist['active_work_streams'], ['stream-alpha', 'stream-beta'])
+        self.assertEqual(len(prep_hist['open_states']), 2)
+        self.assertEqual(len(prep_hist['active_commitments']), 1)
+        self.assertIsNone(prep_hist['repository_snapshot'])
+
+        cli_run = self.cli('scripts/tracework_raw.py', ['prepare-capture', '--cwd', str(self.cwd)])
+        self.assertEqual(cli_run.returncode, 0, cli_run.stderr)
+        prep_live = json.loads(cli_run.stdout)
+        self.assertIsNotNone(prep_live['repository_snapshot'])
+        self.assertEqual(prep_live['repository_snapshot']['type'], 'repository_snapshot')
+        self.assertEqual(Path(prep_live['repository_snapshot']['path']).resolve(), self.cwd.resolve())
+
+    def test_commit_capture_writes_bundle_registers_and_cleans_payload(self):
+        new_proj = self.root / 'fresh-proj'
+        self.config(new_proj, 'work', 'fresh-proj')
+        payload_path = self.root / 'capture-bundle.json'
+        bundle = {
+            'entries': [{
+                'timestamp': '2026-08-25T12:00:00+08:00',
+                'type': 'risk',
+                'archetype': 'decision',
+                'summary': 'Lock schema boundary',
+                'context': 'Needed atomic capture write',
+                'source': 'session-recap',
+                'motivation': 'Prevent partial writes',
+                'exploration_paths': ['single-command bundle'],
+                'open_questions': ['Check downstream readers?'],
+                'abandoned_alternatives': ['multi-step manual scripts'],
+                'capture_depth': 'standard',
+            }],
+            'artifacts': [{
+                'id': 'art-design',
+                'project_slug': 'fresh-proj',
+                'artifact_type': 'design-doc',
+                'title': 'Capture Design',
+                'path': str(new_proj / 'DESIGN.md'),
+                'created_at': '2026-08-25T12:00:00+08:00',
+                'updated_at': '2026-08-25T12:00:00+08:00',
+                'source': 'session-recap',
+                'status': 'active',
+            }],
+            'commitments': [{
+                'target_week': '2026-W35',
+                'statement': 'Verify reader compatibility',
+                'commitment_state': 'confirmed',
+                'source': 'capture_goal',
+            }],
+        }
+        payload_path.write_text(json.dumps(bundle))
+        run = self.cli('scripts/tracework_raw.py', [
+            'commit-capture', '--payload', str(payload_path), '--cwd', str(new_proj), '--date', '2026-08-25',
+        ])
+        self.assertEqual(run.returncode, 0, run.stderr)
+        res = json.loads(run.stdout)
+        self.assertFalse(payload_path.exists())
+        self.assertEqual(res['entries_result']['entries_appended'], 1)
+        self.assertEqual(len(res['artifacts_results']), 1)
+        self.assertEqual(res['commitments_result']['upserted'], 1)
+        self.assertEqual(res['signal_counts']['risks'], 1)
+        self.assertEqual(res['signal_counts']['open_questions'], 1)
+        self.assertEqual(res['signal_counts']['abandoned_alternatives'], 1)
+        self.assertEqual(res['signal_counts']['capture_depth'], 'standard')
+        self.assertIn('Vault updated (fresh-proj, 2026-W35)', res['receipt'])
+        registry = json.loads((self.vault / 'raw/projects.json').read_text())
+        self.assertTrue(any(p.get('slug') == 'fresh-proj' for p in registry))
+        self.assertTrue((self.vault / 'raw/artifacts/fresh-proj.json').exists())
+        self.assertTrue((self.vault / 'raw/commitments/fresh-proj.json').exists())
+
+    def test_upsert_commitments_and_unscanned_session_radar_in_read_report(self):
+        commitments_file = self.root / 'commitments.json'
+        commitments_file.write_text(json.dumps([
+            {
+                'target_week': '2026-W34',
+                'statement': 'Prior week carryover',
+                'commitment_state': 'confirmed',
+                'status': 'advanced',
+                'recorded_at': '2026-08-20T10:00:00+08:00',
+            },
+            {
+                'target_week': '2026-W35',
+                'statement': 'Current week target',
+                'commitment_state': 'proposed',
+                'recorded_at': '2026-08-25T10:00:00+08:00',
+            },
+            {
+                'target_week': '2026-W32',
+                'statement': 'Too old commitment',
+                'commitment_state': 'confirmed',
+                'recorded_at': '2026-08-05T10:00:00+08:00',
+            },
+        ]))
+        up_run = self.cli('scripts/tracework_raw.py', [
+            'upsert-commitments', '--commitments', str(commitments_file),
+            '--cwd', str(self.cwd), '--slug', 'current',
+        ])
+        self.assertEqual(up_run.returncode, 0, up_run.stderr)
+        self.assertEqual(json.loads(up_run.stdout)['total_commitments'], 3)
+
+        # Upsert same target_week + statement updates existing record instead of duplicating.
+        raw.upsert_commitments(
+            {'target_week': '2026-W35', 'statement': 'Current week target', 'commitment_state': 'confirmed'},
+            self.cwd, self.vault, 'current',
+        )
+        all_stored = json.loads((self.vault / 'raw/commitments/current.json').read_text())
+        self.assertEqual(len(all_stored), 3)
+
+        # Enable session_scan and place a manifest without a transcript file.
+        self.config(self.cwd, 'work', 'current', 'session_scan:\n  enabled: true\n')
+        idx_dir = self.root / 'session-index' / 'codex'
+        idx_dir.mkdir(parents=True)
+        (idx_dir / 's1.json').write_text(json.dumps({
+            'schema_version': 'tracework.session_index.v1',
+            'runtime': 'codex',
+            'session_id': 's1',
+            'transcript_path': str(self.root / 'missing-transcript.jsonl'),
+            'first_seen_at': '2026-08-24T09:00:00+08:00',
+            'last_seen_at': '2026-08-25T18:00:00+08:00',
+            'cwd_history': [{'cwd': str(self.cwd)}],
+            'scanned_through': {'2026-08-24': '2026-08-24T20:00:00+08:00'},
+        }))
+        with patch.dict(os.environ, {'TRACEWORK_SESSION_INDEX': str(self.root / 'session-index')}):
+            report = raw.read_report(self.cwd, 'weekly', '2026-08-24', '2026-08-30', scope='work')
+
+        current_item = next(p for p in report['groups']['work'] if p['slug'] == 'current')
+        statements = {c['statement'] for c in current_item['commitments']}
+        self.assertEqual(statements, {'Prior week carryover', 'Current week target'})
+        self.assertEqual(len(report['unscanned_sessions']), 1)
+        self.assertEqual(report['unscanned_sessions'][0]['session_id'], 's1')
+        self.assertEqual(report['unscanned_sessions'][0]['unscanned_dates'], ['2026-08-25'])
+
+    def test_monthly_prepare_emits_source_review_guards(self):
+        risk = {**self.fact('open risk', reporting={'evidence_boundary': 'verified'}), 'type': 'risk'}
+        accepted = {**self.fact('accepted risk', reporting={'evidence_boundary': 'limited'}), 'type': 'risk'}
+        before_fix = self.fact('before fix')
+        replaced = self.fact('corrected fact')
+        replaced['captured_at'] = '2026-09-01T10:00:00+08:00'
+        replaced['correction'] = {
+            'operation': 'replace',
+            'target_ref': {'week': '2026-W35', 'entry_index': 2, 'timestamp': risk['timestamp']},
+            'target_hash': state.entry_hash(before_fix),
+            'reason': 'clarify summary',
+        }
+        acc_transition = self.fact('accept it', lifecycle_transition={
+            'subject': 'risk:raw:current:2026-W35:1', 'from': 'open', 'to': 'accepted',
+        })
+        acc_transition['timestamp'] = '2026-08-26T10:00:00+08:00'
+        self.paths['current'].write_text(json.dumps([risk, accepted, before_fix, replaced, acc_transition]))
+
+        signals_out = self.root / 'm-signals.json'
+        skeleton_out = self.root / 'm-skeleton.json'
+        run = self.cli('skills/monthly/scripts/prepare_monthly_data.py', [
+            '--cwd', str(self.cwd), '--month', '2026-08',
+            '--signals-output', str(signals_out), '--skeleton-output', str(skeleton_out),
+        ])
+        self.assertEqual(run.returncode, 0, run.stderr)
+        skeleton = json.loads(skeleton_out.read_text())
+        self.assertNotIn('statistics', skeleton)
+        self.assertNotIn('by_project', skeleton)
+        guards = skeleton['source_review_guards']['current']
+        self.assertEqual(len(guards['open_states']), 1)
+        self.assertEqual(len(guards['accepted_risks']), 1)
+        self.assertEqual(guards['correction_count'], 1)
+        self.assertEqual(guards['evidence_boundary_ceiling'], 'verified')
+        self.assertEqual(guards['raw_backed_dates'], ['2026-08-25', '2026-08-26'])
+
 
 if __name__ == '__main__':
     unittest.main()
