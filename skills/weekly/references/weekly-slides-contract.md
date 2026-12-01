@@ -165,41 +165,27 @@ explicit later action.
 ### Follow the source chain only as far as the claim requires
 
 Raw entries remain semantic truth for intent, status, and management meaning.
-For a technical explanation, follow their direct locators rather than treating
-the raw summary as code structure:
-
-- a commit diff establishes the implementation delta;
-- an immutable repository snapshot captured within the report cutoff establishes
-  the resulting committed structure;
-- tests or a harness establish only the behavior they exercise;
-- eval or production data establishes observed effect within its sample;
-- a plan or design document establishes target design, not current state.
+Follow direct locators only as far as a technical claim needs: a commit diff
+gives delta; an immutable `repository_snapshot` within the cutoff gives
+resulting committed structure; tests give exercised behavior; eval/production
+data gives observed effect within sample; design/plan docs give target design.
 
 Resolve a commit repository from `source_refs.path`, then the matching project
-registry entry, then the current repository when it is the same project. A
-commit diff establishes the delta. For the resulting structure, select the
-latest relevant `repository_snapshot` from scoped raw entries whose entry
-timestamp and `captured_at` (when present) are not later than `as_of`, whose absolute `path` identifies the same
-repository, and whose full object id exists locally. Never derive a historical
-tree from a branch name or substitute today's `HEAD`; branches move and are not
-reproducible evidence.
+registry entry, then the current repository when it is the same project. For
+resulting structure, select the latest relevant `repository_snapshot` from
+scoped raw entries with timestamp and `captured_at` (when present) `<= as_of`,
+same absolute repository `path`, and locally existing full object id (never use
+branch names or today's `HEAD`). Use Git's ancestry check before combining a
+commit delta with a later snapshot; keep them separate if unverified. Snapshots
+exclude uncommitted work. Without a qualified snapshot, a commit tree supports
+only `"the structure after this commit"`, never `"the final structure at the
+weekly cutoff"`; if unresolvable, keep the raw claim and omit ungrounded code
+diagrams.
 
-When combining a commit delta with a later snapshot, use Git's ancestry check to
-confirm that the referenced commit is an ancestor of the snapshot. If that
-relationship cannot be established, keep the sources separate. A snapshot
-represents committed content only; it does not establish staged, unstaged, or
-untracked work.
-
-If no qualified snapshot exists, the referenced commit tree may still support
-wording such as "the structure after this commit", but not "the final structure
-at the weekly cutoff". If the repository, commit, or snapshot cannot be
-resolved, retain the raw-supported claim, mark the code view unavailable, and
-do not manufacture module names, edges, or a current-architecture diagram.
-
-Keep these truth types distinct in wording even when they share a page:
-recorded intent, implemented structure, tested behavior, observed effect, and
-target design. A commit or code diagram never proves quality improvement, and a
-target-design diagram must be visibly described as not yet implemented.
+Keep the five truth layers from `reporting-narrative-contract.md` distinct
+(`recorded intent`, `implemented structure`, `tested behavior`,
+`observed effect`, `target design`). A commit or code diagram never proves
+quality improvement, and a target-design diagram must be marked unimplemented.
 
 ## Evidence Responsibility and Final Deck Writing
 
@@ -364,79 +350,42 @@ Skip for `quick` and `brief`. Run only for `slides`:
 
 ```text
 Coverage → Result Selection → Selected-source Reopen
-→ Source Grounding Recovery when a necessary page remains unsupported
-→ Final Deck
+→ Source Grounding Recovery (if a necessary page lacks support) → Final Deck
 ```
 
-1. Resolve framing before ranking; default to the same-department weekly meeting.
-2. Build one local narrative per selected lane; multiple lanes start from one
-   grounded goal map and keep lane pages contiguous.
-3. Reopen only selected sources; give each evidence item a proof
-   responsibility; complementary proof objects may share one page.
-4. Ask once for all still-missing material sources before degrading or merging
-   a necessary page; never ask for provenance-only detail.
-5. Use Cognitive Task Decomposition only to diagnose a complex split.
-6. Delete or merge pages that do not change understanding, action, or
-   confidence; unusual length gets semantic review, not a numeric cap.
-7. End with confirmed/proposed next-week closure, grouped by lane.
+1. Resolve framing before ranking (default: same-department weekly meeting).
+2. Build one contiguous local narrative per selected lane (multi-goal decks
+   open with one grounded goal map).
+3. Reopen only selected sources; give each evidence item one proof
+   responsibility and ask once for any still-missing material sources.
+4. Use Cognitive Task Decomposition only to diagnose an uncertain merge/split.
+5. Delete or merge pages whose removal leaves understanding, action, and
+   confidence unchanged; review unusual length semantically without a page cap.
+6. End with confirmed vs. proposed next-week closure, grouped by lane.
+7. If data is missing, incomparable, or contradictory, omit charts, use a
+   mechanism/state view, lower the evidence boundary, and name the gap and
+   recorded closure criterion.
 
-If data is missing, incomparable, or contradictory, do not invent a chart:
-use a mechanism or state-change view, lower the evidence boundary, expose the
-measurement gap, and name its recorded closure criterion when one exists. The
-bounded-repair and failure rules above apply as written; a template-native
-PPTX follows the optional contract above with no new renderer.
+## Slides Quality Gate & Prohibitions
 
+Verify before delivery:
 
-## Slides Quality Gate
-
-- One audience and outcome before selection; absent framing defaults to
-  same-department colleagues, no invented duration, next-week closure.
-- Multi-goal decks open with the grounded goal map; unrelated goals stay
-  independent; no single-goal overview page.
-- Cognitive roles stay internal and on demand; split only for independent
-  evidence and prerequisite claims.
-- Every diagram, number, test, trace, or design artifact keeps one proof
-  responsibility; implementation structure is never effect evidence.
-- Emit only necessary slides; zero candidates produce an empty state; unusual
-  length gets deletion/compression review, not a numeric cap.
-- Reader and maker use the Markdown without vault research, semantic
-  invention, or production instructions.
-- Charts stay comparable with units and sample context; truth states separate;
-  provenance out of ordinary main slides unless technical review needs it.
-- Template-native PPTX stays editable, rendered, versioned, revision-safe.
-
-
-## Slides Anti-Patterns
-
-- One slide per stream by default.
-- Fixed “design slide + implementation slide” pairs.
-- One proof-object type per page when complementary evidence is needed to prove
-  one claim.
-- A full candidate, constraint, or rejected-alternative inventory when the
-  audience only needs the final choice and its shortest rationale.
-- A public Storyboard or Production Brief beside the public Markdown Deck.
-- A public Evidence Appendix, coverage ledger, or claim-to-source table in the
-  deck.
-- `Audience takeaway`, `Recommended visual form`, `Page composition`,
-  `On-slide copy`, `Production constraints`, or page-level Source Grounding
-  Packet sections in the public deck.
-- Public Story, Why/Goal field, or cognitive-role scaffolding that the audience
-  would not expect to see in the actual presentation.
-- Topic, question, process, or object-only titles that hide the supported
-  claim (for example `方案怎么跑通`).
-- A design slide that only supplies background, history, or option inventory.
-- A mechanism slide that is only a module, field, code, or step list.
-- Two slides that do not perform independent cognitive work, or a detail slide
-  whose removal changes neither thesis nor audience decision.
-- Content that makes the reader or maker reopen the vault to discover the
-  actual claim, node, relationship, number, or risk.
-- Layout, typography, color, card, or diagram-production instructions.
-- Decorative architecture diagrams with only component names and arrows.
-- Ungrounded, wrong-cutoff, target-as-current, or prose-reformatting diagrams.
-- Using a solution-logic diagram as proof of effectiveness.
-- Bundled style galleries, flattened slides, or a custom version database when
-  user templates and versioned files already suffice.
-- Repeating the same audit-style disclaimer on page after page instead of
-  scoping each claim once, beside the claim it qualifies.
-- State words such as closed, accepted, or passed without naming the object,
-  the confirmer, and the scope of the confirmation.
+- **Framing & lanes:** one primary audience and deck job; multi-goal decks
+  start with the grounded goal map (never a single-goal overview); independent
+  lanes stay contiguous without forcing a fake shared goal.
+- **Page discipline:** emit only pages that pass deletion review (one stream
+  never equals one slide by default, and no fixed design+implementation pairs,
+  background pages, or topic-only titles like `方案怎么跑通`). Keep
+  implementation inventories, option lists without a choice, and source
+  bookkeeping out of main slides.
+- **Public Markdown boundary:** keep the deck directly usable by reader and
+  maker without vault lookup, layout/font/color instructions, or internal
+  scaffolding (`Story`, `Why/Goal`, `Audience takeaway`, `Recommended visual form`,
+  `Page composition`, `On-slide copy`, `Production constraints`, `Source Grounding
+  Packet`, `Evidence Appendix`, or coverage/claim-to-source tables).
+- **Truth & clarity:** assign each diagram/number/test one proof responsibility;
+  keep the five truth layers separate; embed limits inline beside their claim
+  per `reporting-narrative-contract.md` (avoid repetitive audit disclaimers);
+  state words (`closed`, `accepted`, `passed`) name object, confirmer, and scope.
+- **PPTX:** template-native PPTX stays editable, rendered, versioned, and
+  revision-safe without bundled style galleries or a new renderer.

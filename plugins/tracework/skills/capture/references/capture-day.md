@@ -10,6 +10,7 @@ Claude sessions after the user explicitly asks to scan a date.
 /tracework:capture day 2026-07-10
 /tracework:capture day 2026-07-10 work
 /tracework:capture day 2026-07-10 all
+/tracework:capture day --start 2026-07-06 --end 2026-07-10 work
 ```
 
 - Date defaults to the local calendar date.
@@ -56,6 +57,17 @@ python <this-skill>/scripts/tracework_sessions.py list-day \
   --date YYYY-MM-DD \
   --scope <resolved-scope>
 ```
+
+For multi-day batch period recovery (for example, when Daily or Weekly surfaces
+`unscanned_sessions`), list candidate manifests across a date range:
+
+```bash
+python <this-skill>/scripts/tracework_sessions.py list-day \
+  --start YYYY-MM-DD --end YYYY-MM-DD --scope <resolved-scope>
+```
+
+(`list-period` accepts the same `--start`, `--end`, and `--scope` flags.)
+Collect and mark each recovered session against its corresponding work `--date YYYY-MM-DD`.
 
 Then collect one bounded chunk from each returned session:
 

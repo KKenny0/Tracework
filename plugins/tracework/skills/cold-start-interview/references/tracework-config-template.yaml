@@ -4,6 +4,10 @@ knowledge_vault: /path/to/your/knowledge-vault
 profile:
   default_reporting_group: work
 
+session_scan:
+  enabled: true
+  retention_days: 30
+
 # Optional preferences:
 # profile:
 #   report_language: mixed
@@ -11,9 +15,6 @@ profile:
 #   team_context: solo
 # artifact_index:
 #   enabled: true
-# session_scan:
-#   enabled: false
-#   retention_days: 30
 
 # Project: {project-root}/.tracework/config.yaml
 # project_slug: my-project

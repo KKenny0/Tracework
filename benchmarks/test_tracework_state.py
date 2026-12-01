@@ -148,6 +148,28 @@ class EffectiveState(unittest.TestCase):
         next_week.write_text(json.dumps(data))
         self.assertEqual(next(x for x in self.view()['states'] if x['subject']==target)['state'], 'conflict')
 
+    def test_risk_identified_from_resolves_to_mitigated(self):
+        risk = fact('storage drift risk', type='risk')
+        self.write([risk])
+        target = 'risk:raw:demo:2026-W35:0'
+        next_week = self.vault/'raw/weeks/2026-W36/demo.json'
+        next_week.parent.mkdir(exist_ok=True)
+        next_week.write_text(json.dumps([
+            fact('mitigated risk', '2026-09-01T10:00:00+08:00',
+                 lifecycle_transition={'subject': target, 'from': 'identified', 'to': 'mitigated'}),
+        ]))
+        view = self.view(end='2026-09-02')
+        states = {x['subject']: x['state'] for x in view['states']}
+        self.assertEqual(states[target], 'mitigated')
+        self.assertEqual(view['diagnostics'], [])
+        # A subsequent transition claiming 'identified' after mitigation must still conflict.
+        data = json.loads(next_week.read_text())
+        data.append(fact('conflicting transition', '2026-09-02T10:00:00+08:00',
+                         lifecycle_transition={'subject': target, 'from': 'identified', 'to': 'accepted'}))
+        next_week.write_text(json.dumps(data))
+        conflict_view = self.view()
+        self.assertEqual(next(x for x in conflict_view['states'] if x['subject'] == target)['state'], 'conflict')
+
     def test_correction_preserves_risk_but_not_changed_question_binding(self):
         original = fact('risk wording', type='risk', open_questions=['first', 'second'])
         change = correction(original, 0, 'corrected risk')

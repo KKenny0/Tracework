@@ -16,10 +16,10 @@ profile:
 artifact_index:
   enabled: true                      # 默认 true；当 vault 存在时写入 raw/artifacts/{slug}.json
 
-# 当日 Session 补录（可选，默认关闭）
-# session_scan:
-#   enabled: false                   # 仅索引 session 元数据；显式 Capture Day 才读取正文
-#   retention_days: 30               # ~/.tracework/session-index/ 的保留天数
+# 当日 Session 补录（推荐默认开启，仅索引元数据；设为 false 可退订）
+session_scan:
+  enabled: true                      # 仅索引 session 元数据；显式 Capture Day 才读取正文
+  retention_days: 30                 # ~/.tracework/session-index/ 的保留天数
 
 # 周报大纲设置（可选）
 # weekly_outline:

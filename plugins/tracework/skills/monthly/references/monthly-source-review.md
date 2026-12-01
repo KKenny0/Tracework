@@ -9,9 +9,13 @@ completed source review.
 ## 1. Fix the evidence and draft versions
 
 Keep the selected month, reporting groups, project slugs, effective raw entries,
-period-end states and scoped conversation evidence available together. Keep
-editorial context separate. Use the preparation helper's coverage dates; count
-records separately from distinct dates. Leave unmeasured coverage unknown.
+period-end states, `skeleton.json`'s `source_review_guards` (`open_states`,
+`accepted_risks`, `correction_count`, `evidence_boundary_ceiling`, and
+`raw_backed_dates` per project), and scoped conversation evidence available
+together. Keep editorial context separate. Use the deterministic
+`source_review_guards` and preparation helper's coverage dates as the baseline
+checklist instead of re-counting dates and states by hand; leave unmeasured
+coverage unknown.
 
 Before writing prose, note the material facts that must survive for each project:
 its actual change, verification scope, month-end state, unresolved conflicts and
@@ -32,9 +36,13 @@ review. Otherwise perform a distinct source-first pass yourself and record
 `same_agent_source_pass`; do not describe it as an independent reviewer.
 Do not require the user to perform this technical check.
 
-Read the original source material again, then inspect every claim-bearing part
-of the draft: opening, prose, lists, tables, evidence appendix and execution
-metadata. For each substantive claim, identify its source location and check:
+Read the original source material again, starting from `source_review_guards`
+as the baseline checklist for state counts, accepted risks, correction counts,
+`raw_backed_dates`, and `evidence_boundary_ceiling`, then focus your inspection
+on causal overstatement, scope leakage, and claim-level fidelity across every
+claim-bearing part of the draft (opening, prose, lists, tables, evidence
+appendix, and execution metadata). For each substantive claim, identify its
+source location and check:
 
 - **Ownership:** reporting group and project match. Apply a shared status to
   multiple projects only when each project's sources support it.

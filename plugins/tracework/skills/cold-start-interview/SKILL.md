@@ -16,6 +16,7 @@ Capture. Ask only for information that cannot be inferred safely.
 Global config:
 
 - `knowledge_vault`
+- `session_scan.enabled: true` (`retention_days: 30`, recommended default; set `false` to opt out)
 - optional `profile.default_reporting_group`
 
 Project config when inside a project:
@@ -35,7 +36,7 @@ Then register the project in `{vault}/raw/projects.json`, including
 4. Stop early when the required fields above are complete.
 
 Do not re-ask existing values. Do not require report language, weekly mode,
-team context, artifact index, or session scanning during first setup.
+team context, or artifact index settings during first setup.
 
 ## Interview
 
@@ -54,13 +55,17 @@ workplace report. Never infer `work` from a path or repo name.
 
 ## Write Config
 
-Global minimum:
+Global minimum (recommended default):
 
 ```yaml
 knowledge_vault: /absolute/path/to/vault
 
 profile:
   default_reporting_group: work
+
+session_scan:
+  enabled: true
+  retention_days: 30
 ```
 
 Project minimum:
@@ -80,8 +85,8 @@ Rules:
 - Do not overwrite an existing vault path without confirmation.
 - Do not store credentials or remote tokens.
 - Missing optional preferences are valid. Consumers infer language, use
-  management-brief Weekly by default, enable artifact indexing by default, and
-  treat absent session scanning as disabled.
+  management-brief Weekly by default, and enable artifact indexing by default.
+  If the user prefers to opt out of `session_scan`, set `session_scan.enabled: false`.
 
 ## Register Project
 
@@ -98,32 +103,22 @@ python <this-skill>/scripts/tracework_raw.py register-project \
 Registration is path-deduplicated. Update an existing matching path rather than
 adding a duplicate.
 
-## Optional Session Scan
+## Session Scan (Recommended Default)
 
-After setup, mention Capture Day as an opt-in enhancement. Do not ask about it
-during the required interview and do not modify host hooks without explicit
-permission.
+Metadata-only `session_scan` (`enabled: true`, `retention_days: 30`) is
+recommended by default in global config so forgotten `收工` sessions can be
+recovered via `/tracework:capture day` (or Daily/Weekly period recovery) without
+storing transcript content. Mention this in the completion report so the user
+knows they can opt out at any time by setting `enabled: false`.
 
-Explain:
-
-- `session_scan.enabled: true` lets the bundled Stop hook index session metadata
-  for later `/tracework:capture day` recovery.
-- The index contains pointers and scope metadata, not transcript content.
-- Codex still requires the user to review and trust the plugin hook; host or
-  organization policy may disable it.
-- Manual `收工` or `/tracework:capture` always works.
-
-If the user explicitly opts in, preserve unrelated global config fields in
-`~/.tracework/config.yaml` and set:
-
-```yaml
-session_scan:
-  enabled: true
-  retention_days: 30
-```
-
-Do not edit host hook settings. The plugin bundles the hook, and disabling the
-preference makes it a no-op.
+- `session_scan.enabled: true` lets the bundled Stop hook index only session
+  pointers and scope metadata under `~/.tracework/session-index/`, never
+  transcript bodies.
+- Codex still requires the user to review and trust the plugin hook;
+  host or organization policy may disable it.
+- Preserve unrelated global config fields in `~/.tracework/config.yaml` and do
+  not edit host hook settings directly. Manual `收工` or `/tracework:capture`
+  always works.
 
 ## Completion Report
 
@@ -134,7 +129,7 @@ Return:
 - project name, slug, and reporting group;
 - default report scope;
 - registry result;
-- session-scan status only when configured.
+- `session_scan` status (`enabled: true` by default, or `false` if opted out).
 
 State clearly that Tracework can already produce daily/weekly reports before
 this setup; configuration unlocks durable multi-day storage, file writes, and

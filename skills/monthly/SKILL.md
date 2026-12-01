@@ -121,11 +121,14 @@ Read `references/monthly-source-review.md` and fix the source version and materi
 project facts before drafting. Treat this as a draft until Step 5 passes; do not
 write the final review path yet.
 
-Use effective raw entries for claims and effective_views.states for current
-risks/questions. Separate accepted risks, retain conflicts and unassociated
-questions, and preserve correction history and diagnostics. Use Daily judgments and matching Weekly reports to understand what was
-previously emphasized, but never let a repeated Daily phrase override a later
-raw status.
+Use effective raw entries for claims and `effective_views.states` (alongside
+`skeleton.json`'s deterministic `source_review_guards`, which pre-compute
+`open_states`, `accepted_risks`, `correction_count`, `evidence_boundary_ceiling`,
+and `raw_backed_dates` per project) as the baseline checklist for current
+risks, questions, and claim ceilings. Separate accepted risks, retain conflicts
+and unassociated questions, and preserve correction history and diagnostics. Use
+Daily judgments and matching Weekly reports to understand what was previously
+emphasized, without letting a repeated Daily phrase override a later raw status.
 
 For each reporting group:
 
@@ -148,10 +151,15 @@ Never rank work and personal projects together.
 
 ### 5. Review Sources and Decide Delivery
 
-Follow `references/monthly-source-review.md` on the complete draft. Inspect the
-sources yourself even when an automated or separate-agent review says pass.
-Record the checked version, reviewer mode, findings and revision count. Make at
-most one consolidated correction, then review the entire new version again.
+Follow `references/monthly-source-review.md` on the complete draft, using
+`skeleton.json`'s `source_review_guards` as the deterministic baseline
+checklist (`open_states`, `accepted_risks`, `correction_count`,
+`evidence_boundary_ceiling`, `raw_backed_dates`) so review effort focuses on
+causal overstatement and scope leakage rather than re-counting dates and states
+by hand. Inspect the sources yourself even when an automated or separate-agent
+review says pass. Record the checked version, reviewer mode, findings and
+revision count. Make at most one consolidated correction, then review the
+entire new version again.
 
 Only `source_reviewed` output can be presented as final, and its existing scope,
 coverage and write policy still apply. Return unresolved work as a labeled draft;
