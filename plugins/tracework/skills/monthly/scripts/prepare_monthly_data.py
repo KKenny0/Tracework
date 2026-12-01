@@ -138,11 +138,47 @@ def build_review_skeleton(signals, summary_mode='project_focused', evidence_mode
                 elif state['state'] not in ('mitigated', 'resolved', 'closed'):
                     current.append(reference)
     has_raw = bool(signals['raw_entries'] or any(v['states'] for v in signals['effective_views']))
+    boundary_rank = {'empty': 0, 'limited': 1, 'recorded': 2, 'verified': 3}
+    dates_by_slug = {}
+    boundaries_by_slug = {}
+    for item in signals['raw_entries']:
+        slug, entry = item['project_slug'], item['entry']
+        dates_by_slug.setdefault(slug, set()).add(entry['timestamp'][:10])
+        reporting = entry.get('reporting') if isinstance(entry.get('reporting'), dict) else {}
+        boundary = reporting.get('evidence_boundary') or entry.get('evidence_boundary')
+        if boundary in ('verified', 'recorded', 'limited'):
+            boundaries_by_slug.setdefault(slug, []).append(boundary)
+    guards = {}
+    for slug in projects:
+        explicit = boundaries_by_slug.get(slug, [])
+        if explicit:
+            ceiling = max(explicit, key=lambda b: boundary_rank[b])
+        elif projects[slug]['raw_entry_indexes']:
+            ceiling = 'recorded'
+        else:
+            ceiling = 'empty'
+        guards[slug] = {
+            'open_states': [],
+            'accepted_risks': [],
+            'correction_count': 0,
+            'evidence_boundary_ceiling': ceiling,
+            'raw_backed_dates': sorted(dates_by_slug.get(slug, set())),
+        }
+    for view in signals['effective_views']:
+        g = guards.setdefault(view['project_slug'], {
+            'open_states': [], 'accepted_risks': [], 'correction_count': 0,
+            'evidence_boundary_ceiling': 'empty', 'raw_backed_dates': [],
+        })
+        g['correction_count'] = len(view.get('correction_history') or [])
+        states = view.get('states') or []
+        g['open_states'] = [s for s in states if isinstance(s, dict) and s.get('state') in {'open', 'conflict'}]
+        g['accepted_risks'] = [s for s in states if isinstance(s, dict) and s.get('state') == 'accepted']
     return {'month': signals['month'], 'summary_mode': summary_mode, 'evidence_mode': evidence_mode,
             'evidence_source': 'raw' if has_raw else ('daily_only_limited' if signals['editorial_context'] else 'empty'),
             'projects': projects, 'reporting_groups': groups,
             'raw_work_streams': list(streams.values()),
             'current_risks': current, 'accepted_risks': accepted,
+            'source_review_guards': guards,
             'editorial_context_indexes': list(range(len(signals['editorial_context']))),
             'warnings': [] if has_raw else ['No matching raw facts; editorial prose supports only a limited review.']}
 

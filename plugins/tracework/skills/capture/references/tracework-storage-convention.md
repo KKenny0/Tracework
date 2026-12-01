@@ -29,6 +29,10 @@ profile:
 
 artifact_index:
   enabled: true
+
+session_scan:
+  enabled: true
+  retention_days: 30
 ```
 
 All subsequent path references use `{vault}` as shorthand for the resolved knowledge vault path. Project `profile.reporting_group` and registry `reporting_group` partition report audiences before selection; `profile.default_reporting_group` selects the default scope. Other `profile.*` fields are optional preferences. If a skill's primary output depends on `{vault}` and no path can be resolved, tell the user to run `/tracework:cold-start-interview` or configure `knowledge_vault`. If writing a weekly change entry is only a side effect, skip that write gracefully when `{vault}` cannot be resolved.
@@ -48,11 +52,11 @@ then store enough structured metadata for future skills to find and reuse it:
 - **Conversation fallback**: zero-config immediate value when no durable storage
   exists, such as Markdown session recap output.
 
-Tracework may also keep a local operational session index at
-`~/.tracework/session-index/` when `session_scan.enabled` is explicitly true.
-This index is not a fifth storage surface and is not semantic memory. It stores
-only runtime, session id, transcript pointer, cwd history, observation times,
-and scan watermarks. Transcript content is never copied into it. Capture Day
+Tracework keeps a local operational session index at `~/.tracework/session-index/`
+when `session_scan.enabled` is true (recommended by default; set `enabled: false`
+to opt out). This index is not a fifth storage surface and is not semantic memory.
+It stores only runtime, session id, transcript pointer, cwd history, observation
+times, and scan watermarks. Transcript content is never copied into it. Capture Day
 must partition reporting scope from this metadata before opening a transcript.
 
 Each manifest uses `tracework.session_index.v1` and one file per runtime/session:
@@ -91,6 +95,8 @@ pattern:
     projects.json                 # Optional project registry
     artifacts/
       my-project.json             # Array of durable artifact dossier entries
+    commitments/
+      my-project.json             # Array of structured goal/commitment anchors
     weeks/
       2026-W15/
         my-project.json           # Array of change entries
@@ -247,6 +253,32 @@ python <skill-or-repo>/scripts/tracework_raw.py upsert-artifact \
 Consumers must tolerate missing artifact indexes. Artifact dossier metadata
 helps find source documents and preserve recorded context; it must not be
 treated as a replacement for raw-entry facts or direct verification.
+
+## Commitment Ledger
+
+Structured goals and confirmed commitments live at `{vault}/raw/commitments/{slug}.json` as a JSON array of commitment objects:
+
+```json
+[
+  {
+    "target_week": "2026-W16",
+    "statement": "Complete parser validation migration before weekly freeze",
+    "commitment_state": "confirmed",
+    "closure_criterion": "22 real samples verified end-to-end",
+    "source": "weekly_lock"
+  }
+]
+```
+
+| Field | Type | Required | Description |
+|-------|------|----------|-------------|
+| `target_week` | ISO week | Yes | Target `YYYY-WNN` for the commitment |
+| `statement` | string | Yes | Bounded commitment or goal statement |
+| `commitment_state` | enum | Yes | `confirmed` \| `proposed` |
+| `closure_criterion` | string | No | Recorded acceptance condition when known |
+| `source` | enum | Yes | `capture_goal` \| `weekly_lock` |
+
+Producers manage this file via `tracework_raw.py upsert-commitments` or `commit-capture`'s `"commitments"` array. `tracework_raw.py read-report` automatically returns each selected project's structured `commitments` array alongside `view`.
 
 ## ISO Week
 
@@ -643,13 +675,12 @@ Supported lifecycle language:
 
 ```text
 open_question: open -> answered -> obsolete -> promoted_to_decision
-risk: identified -> mitigated -> accepted -> obsolete
+risk: open (or identified) -> mitigated -> accepted -> obsolete
 decision: proposed -> chosen -> revised -> superseded
 artifact: draft -> active -> superseded -> obsolete; active -> missing
 ```
 
-Use the optional `lifecycle_transition` field when a raw entry carries one of
-these changes:
+Use the optional `lifecycle_transition` field when a raw entry changes one of these states. `prepare-capture` returns existing `open_states` with exact `subject` IDs (`risk:raw:{slug}:{week}:{idx}` for risks, `open_question:raw:{slug}:{week}:{idx}:{q_idx}` for open questions, and `decision:{thread}` for decisions); bind the matching `subject` ID directly in `lifecycle_transition`:
 
 ```json
 {
@@ -713,20 +744,35 @@ system-clock ingestion time. Historical entries need no migration. For an
 as-of reconstruction, exclude evidence captured after the cutoff when
 `captured_at` is available, even if its work timestamp is earlier.
 
-When `scripts/tracework_raw.py` is available in the skill directory or repository,
-producers should write the entry object or array to a temporary JSON file and
-delegate validation and append behavior to the helper:
+For standard Capture runs, use the two atomic helper commands in `scripts/tracework_raw.py`:
+
+```bash
+# 1. Preflight: config, slug, confirmed reporting_group, repository_snapshot,
+#    28-day active_work_streams, open_states, and active_commitments
+python <skill-or-repo>/scripts/tracework_raw.py prepare-capture --cwd "$PWD"
+
+# 2. Atomic commit: validates and writes {"entries": [...], "artifacts": [...], "commitments": [...]},
+#    auto-registers the project, deletes the payload file, and prints the receipt
+python <skill-or-repo>/scripts/tracework_raw.py commit-capture \
+  --payload .tracework/tmp-capture.json \
+  --cwd "$PWD"
+```
+
+Low-level single-surface subcommands remain available for targeted operations (such as Capture Day historical `--date` writes, corrections, or Weekly commitment locking):
 
 ```bash
 python <skill-or-repo>/scripts/tracework_raw.py append-entry \
   --entry /tmp/tracework-entry.json \
   --cwd "$PWD"
+python <skill-or-repo>/scripts/tracework_raw.py upsert-artifact \
+  --artifact /tmp/tracework-artifact.json \
+  --cwd "$PWD"
+python <skill-or-repo>/scripts/tracework_raw.py upsert-commitments \
+  --commitments /tmp/tracework-commitments.json \
+  --cwd "$PWD"
 ```
 
-The helper accepts a single entry object or an array of entries. It validates
-required fields, resolves `{vault}` and project slug, creates the target week
-directory, appends to the existing project JSON array, and prints a JSON summary
-containing `week`, `slug`, `path`, `entries_appended`, and `total_entries`.
+The entry helper accepts a single entry object or an array of entries, validates required fields, resolves `{vault}` and project slug, creates the target week directory, appends to the existing project JSON array, and prints a JSON summary containing `week`, `slug`, `path`, `entries_appended`, and `total_entries`.
 
 ## Consumers
 

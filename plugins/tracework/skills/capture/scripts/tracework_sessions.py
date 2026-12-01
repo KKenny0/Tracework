@@ -412,12 +412,54 @@ def manifest_overlaps_date(manifest: dict[str, Any], target: dt.date) -> bool:
     return first.astimezone().date() <= target <= last.astimezone().date()
 
 
-def list_day(date_value: str, scope: str, project_root: str | None = None) -> int:
+def manifest_unscanned_dates(
+    manifest: dict[str, Any],
+    overlap_start: dt.date,
+    overlap_end: dt.date,
+    last: dt.datetime | None,
+) -> list[str]:
+    scanned = manifest.get("scanned_through")
+    scanned_map = scanned if isinstance(scanned, dict) else {}
+    last_local_date = last.astimezone().date() if last is not None else None
+    unscanned: list[str] = []
+    day = overlap_start
+    while day <= overlap_end:
+        d_str = day.isoformat()
+        watermark_str = scanned_map.get(d_str)
+        watermark_dt = parse_timestamp(watermark_str) if isinstance(watermark_str, str) else None
+        if watermark_dt is None:
+            unscanned.append(d_str)
+        elif last_local_date == day and last is not None and watermark_dt < last:
+            unscanned.append(d_str)
+        day += dt.timedelta(days=1)
+    return unscanned
+
+
+def list_day(
+    date_value: str,
+    scope: str,
+    project_root: str | None = None,
+    start: str | None = None,
+    end: str | None = None,
+) -> int:
+    if (start is None) != (end is None):
+        raise ValueError("--start and --end must be provided together")
+    period_mode = start is not None and end is not None
+    if period_mode:
+        start_date = dt.date.fromisoformat(start)
+        end_date = dt.date.fromisoformat(end)
+        if start_date > end_date:
+            raise ValueError("start is after end")
+    else:
+        target = dt.date.fromisoformat(date_value)
+
     disabled = scan_enabled_payload(date_value, scope)
     if disabled is not None:
+        if period_mode:
+            disabled = {"start": start, "end": end, "scope": scope, "sessions": [], "skipped": [], "error": "session_scan_disabled"}
         print(json.dumps(disabled, ensure_ascii=False, indent=2))
         return 0
-    target = dt.date.fromisoformat(date_value)
+
     sessions: list[dict[str, Any]] = []
     skipped: list[dict[str, str]] = []
     root = index_root()
@@ -432,25 +474,41 @@ def list_day(date_value: str, scope: str, project_root: str | None = None) -> in
         if not all(isinstance(value, str) and value for value in (runtime, session_id, transcript)):
             skipped.append({"manifest": str(path), "reason": "invalid_manifest"})
             continue
-        if not manifest_overlaps_date(manifest, target):
-            continue
+        if period_mode:
+            first = parse_timestamp(manifest.get("first_seen_at"))
+            last = parse_timestamp(manifest.get("last_seen_at"))
+            if first is None or last is None:
+                overlap_start, overlap_end = start_date, end_date
+            else:
+                overlap_start = max(start_date, first.astimezone().date())
+                overlap_end = min(end_date, last.astimezone().date())
+            if overlap_start > overlap_end:
+                continue
+        else:
+            if not manifest_overlaps_date(manifest, target):
+                continue
         profile, reason = classify_manifest(manifest, scope)
         if profile is None:
             skipped.append({"session_id": session_id, "runtime": runtime, "reason": reason or "excluded"})
             continue
         if project_root and Path(profile['project_root']).resolve() != Path(project_root).expanduser().resolve():
             continue
-        sessions.append(
-            {
-                "runtime": runtime,
-                "session_id": session_id,
-                "project_root": profile["project_root"],
-                "project_slug": profile["project_slug"],
-                "project_name": profile["project_name"],
-                "reporting_group": profile["reporting_group"],
-            }
-        )
-    print(json.dumps({"date": date_value, "scope": scope, "sessions": sessions, "skipped": skipped}, ensure_ascii=False, indent=2))
+        entry = {
+            "runtime": runtime,
+            "session_id": session_id,
+            "project_root": profile["project_root"],
+            "project_slug": profile["project_slug"],
+            "project_name": profile["project_name"],
+            "reporting_group": profile["reporting_group"],
+        }
+        if period_mode:
+            entry["unscanned_dates"] = manifest_unscanned_dates(manifest, overlap_start, overlap_end, last)
+        sessions.append(entry)
+    if period_mode:
+        payload = {"start": start, "end": end, "scope": scope, "sessions": sessions, "skipped": skipped}
+    else:
+        payload = {"date": date_value, "scope": scope, "sessions": sessions, "skipped": skipped}
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
     return 0
 
 
@@ -567,10 +625,16 @@ def build_parser() -> argparse.ArgumentParser:
     subparsers = parser.add_subparsers(dest="command", required=True)
     subparsers.add_parser("observe", help="Record metadata from a Stop hook")
 
-    list_parser = subparsers.add_parser("list-day", help="List scoped session manifests without reading transcripts")
-    list_parser.add_argument("--date", default=dt.date.today().isoformat())
-    list_parser.add_argument("--scope", required=True)
-    list_parser.add_argument("--project-root", help="Restrict to one authorized canonical project root")
+    for cmd, help_text in (
+        ("list-day", "List scoped session manifests without reading transcripts"),
+        ("list-period", "List scoped session manifests across a date range without reading transcripts"),
+    ):
+        list_parser = subparsers.add_parser(cmd, help=help_text)
+        list_parser.add_argument("--date", default=dt.date.today().isoformat())
+        list_parser.add_argument("--start", help="Period start date YYYY-MM-DD")
+        list_parser.add_argument("--end", help="Period end date YYYY-MM-DD")
+        list_parser.add_argument("--scope", required=True)
+        list_parser.add_argument("--project-root", help="Restrict to one authorized canonical project root")
 
     collect = subparsers.add_parser("collect-session", help="Return one bounded normalized transcript chunk")
     collect.add_argument("--date", default=dt.date.today().isoformat())
@@ -592,8 +656,8 @@ def main() -> int:
     args = build_parser().parse_args()
     if args.command == "observe":
         return observe()
-    if args.command == "list-day":
-        return list_day(args.date, args.scope, args.project_root)
+    if args.command in {"list-day", "list-period"}:
+        return list_day(args.date, args.scope, args.project_root, args.start, args.end)
     if args.command == "collect-session":
         return collect_session(args.date, args.scope, args.runtime, args.session_id, args.chunk, args.project_root)
     if args.command == "mark-scanned":

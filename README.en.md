@@ -148,7 +148,7 @@ Tracework adheres strictly to **Local-First** principles ([Data Model](docs/data
 - **Artifact Dossiers**: `{vault}/raw/artifacts/{slug}.json` (Tracks navigation and boundary metadata without duplicating source documents)
 - **Human-Readable Outputs**: `{vault}/Daily Note.md` and `{vault}/Work Diary/`
 
-**Capture Day** is disabled by default. When `session_scan.enabled: true` is set, the plugin hook records only session pointers and grouping metadata under `~/.tracework/session-index/`. Local transcript parsing occurs only when explicitly invoking `/tracework:capture day`, and **transcript contents are never copied into the vault**.
+**Capture Day** metadata indexing is recommended by default during cold-start setup (`session_scan.enabled: true`; inactive when unconfigured). When enabled, the plugin hook records only session pointers and grouping metadata under `~/.tracework/session-index/`. Local transcript parsing occurs only when explicitly invoking `/tracework:capture day`, and **transcript contents are never copied into the vault**.
 
 ---
 

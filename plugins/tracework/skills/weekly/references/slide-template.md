@@ -96,63 +96,32 @@ empty deck.
 
 ## Content Rules
 
-- Use one primary audience and one communication job.
-- Do not confuse one communication job with one business goal. Preserve
-  independent selected goal lanes when no source supports a common objective.
-- When framing is absent, write for same-department colleagues who know the
-  project background but not this week's implementation and validation; do not
-  substitute a manager brief or invent a duration.
-- Make the work goal visible before asking the audience to interpret actions,
-  and keep this week's change more prominent than system background.
-- For one selected goal, start directly with its result narrative. For multiple
-  independent goals, use Slide 1 as a weekly goal map with each lane's result,
-  status, and remaining boundary; each lane's Why sits in the map or its first
-  page. Do not reduce it to names, activities, or an agenda.
-- Write each slide title as a supported claim a presenter could naturally say
-  aloud. Do not use a topic, question, process, object, or cognitive-role label.
-- Make the body visibly prove the title. Keep limited, conflicting, or
-  expected-only boundaries beside the claim they qualify.
-- Keep each slide to one narrative job and one primary claim; prefer less copy
-  and higher-value evidence over implementation detail.
-- Put the facts, conflicts, relationships, numbers, risks, and recorded gates
-  the audience must see to understand this period's change in the slide body.
-  Include mechanism detail—branches, fallbacks, invariants—only as far as
-  needed to follow the change, choice, or risk on that page. Show alternatives
-  only when the audience must compare or choose them now; otherwise give the
-  final choice and its shortest necessary rationale.
-- Allow complementary text, diagrams, numbers, tests, and traces on one page
-  when they perform one cognitive job; state what each proves—proximity must
-  not imply causality.
-- For technical explanation, state the concept in plain audience language
-  before any diagram; keep current implementation, tested behavior, observed
-  effect, and target design visibly distinct in ordinary slide copy.
-- Use Mermaid, Markdown tables, quote blocks, number comparisons, concise prose,
-  and short lists only when they are audience content—not production
-  instructions.
-- Choose a visual from the grounded relationship rather than a preset, using
-  the contract's representation table; use text when it already carries the
-  idea at lower reading cost. When one representation clearly fits, the page
-  uses it directly and the maker keeps that form; only pages without a dominant
-  shape leave it open.
-- Keep a complex design-to-mechanism result in one composition; use two pages
-  only when both claims have independent evidence and the mechanism depends on
-  the premise established first.
-- Keep a simple result on one page when one Before/After, relation, or flow
-  explains root cause, choice, and operation.
-- Move implementation inventory, complete work-stream accounting, and
-  provenance to speaker notes or internal records unless they change the
-  audience decision.
-- Keep one responsibility per layer: body = conclusion, necessary evidence,
-  and misleading-if-removed limits; speaker notes = presenter supplements and
-  source hints; sources and reconciliation stay internal; the deck carries no
-  Evidence Appendix; not every fact must enter the body.
-- For the default same-department weekly meeting, end with a next-week plan
-  page that separates confirmed commitments from proposals. Use only recorded
-  closure criteria, owners, and dates; missing ones stay explicitly marked, and
-  undated items stay undated. Group a multi-goal plan by lane; no lane may
-  first appear there.
-- Keep source packets, unsupported-claim analysis, and claim-to-source mapping
-  internal or in speaker notes; no provenance table in the deck.
+- **Framing & lanes:** one primary audience and deck job (default:
+  same-department colleagues, no invented duration); preserve independent goal
+  lanes without forcing a shared goal. Show the work goal before actions, and
+  keep this week's change ahead of background; single-goal decks start directly
+  with the result (no overview), while multi-goal decks open with Slide 1's
+  grounded goal map and keep lane pages contiguous.
+- **Claims & titles:** write every slide title as a supported presenter-ready
+  claim proved by its body. Keep one primary claim per slide, embed scope and
+  verification limits inline beside the claim per `reporting-narrative-contract.md`,
+  and keep the five truth layers (`recorded intent`, `implemented structure`,
+  `tested behavior`, `observed effect`, `target design`) distinct.
+- **Mechanism & visuals:** include branches, fallbacks, invariants, or
+  alternatives only where needed for the audience to follow or decide on that
+  page. State the concept in plain language before any diagram, choose visuals
+  from the contract's representation table (preferring text when clearer), and
+  combine complementary evidence on one page without implying unproved causality.
+- **Split & layering:** merge design rationale and mechanism onto one page
+  unless both claims carry independent evidence and mechanism builds on the
+  first premise. Body holds conclusion, must-see evidence, and
+  misleading-if-removed limits; speaker notes hold supplements and source hints;
+  sources and reconciliation stay internal (no Evidence Appendix or provenance
+  table in the deck).
+- **Next-week plan:** end the default weekly-meeting deck with confirmed vs.
+  proposed items using only recorded owners, dates, and closure criteria
+  (marking missing ones explicitly and keeping undated items undated), grouped
+  by existing lanes.
 
 ## Forbidden Public Sections
 

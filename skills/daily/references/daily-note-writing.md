@@ -159,3 +159,19 @@ repair markers, rehash user edits, or retry with a fresh hash to force a write.
 Legacy checkbox and field-format history remains untouched. The optimistic
 whole-file check cannot lock unrelated editors; if the user reports a concurrent
 edit after writing, preserve both versions and resolve explicitly.
+
+## IM / Standup Snippet (After Vault Write)
+
+When a vault write succeeds, return the saved file path confirmation together
+with a copy-paste-ready **IM / Standup snippet** in the conversation (3–5 lines
+of plain Markdown without HTML `<details>` tags) so the user can paste it directly
+into Feishu / WeCom / Slack:
+
+```markdown
+**{YYYY.MM.DD} 日报（{scope}）**
+- **今日判断**：{1-sentence daily judgment}
+- **必要进展**：{1–2 concise project/stream advances with boundary}
+- **下一道门**：{next gate or omit if none recorded}
+```
+
+Keep the protected `Daily Note.md` block unchanged (`#### 今日判断 / #### 必要进展 / #### 下一道门` and `<details><summary>证据</summary>`).

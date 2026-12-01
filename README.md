@@ -148,7 +148,7 @@ Tracework 严格践行本地优先（Local-First）与数据主权原则（详�
 - **持久产物索引（Artifact dossiers）**：`{vault}/raw/artifacts/{slug}.json`（保存导航与记录边界，不复制完整源文档）
 - **人类可读输出**：`{vault}/Daily Note.md` 与 `{vault}/Work Diary/`
 
-可选的 **Capture Day** 机制默认关闭。开启 `session_scan.enabled: true` 后，插件 Hook 仅在 `~/.tracework/session-index/` 保存指针和分组元数据；只有显式执行 `/tracework:capture day` 才会进行本地会话解析，且**绝不将完整对话（Transcript）复制到 Vault 中**。
+**Capture Day** 会话索引在冷启动配置中推荐默认开启（`session_scan.enabled: true`，未配置时保持关闭）。开启后，插件 Hook 仅在 `~/.tracework/session-index/` 保存指针和分组元数据；只有显式执行 `/tracework:capture day` 才会进行本地会话解析，且**绝不将完整对话（Transcript）复制到 Vault 中**。
 
 ---
 

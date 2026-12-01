@@ -18,6 +18,7 @@ import json
 import os
 from pathlib import Path
 import re
+import subprocess
 import sys
 from typing import Any
 
@@ -178,6 +179,8 @@ VALID_ARTIFACT_CLAIM_BOUNDARIES = {
     "recorded_context",
     "direct_evidence",
 }
+VALID_COMMITMENT_STATES = {"confirmed", "proposed"}
+VALID_COMMITMENT_STATUSES = {"open", "met", "advanced", "blocked", "replanned", "not_started"}
 
 
 def load_yaml_config(path: Path) -> dict[str, Any]:
@@ -411,9 +414,9 @@ def project_slug(cwd: Path, vault: Path | None = None) -> str:
     if isinstance(configured, str) and configured.strip():
         return configured.strip()
 
-    resolved_vault = vault or Path(str(cfg["knowledge_vault"]))
-    projects_file = resolved_vault / "raw" / "projects.json"
-    if projects_file.exists():
+    resolved_vault = vault or (Path(str(cfg["knowledge_vault"])) if cfg.get("knowledge_vault") else None)
+    projects_file = resolved_vault / "raw" / "projects.json" if resolved_vault else None
+    if projects_file and projects_file.exists():
         try:
             projects = json.loads(projects_file.read_text(encoding="utf-8"))
             if isinstance(projects, list):
@@ -429,6 +432,127 @@ def project_slug(cwd: Path, vault: Path | None = None) -> str:
             pass
 
     return slugify(cwd.resolve().name)
+
+
+def _parse_session_timestamp(value: Any) -> dt.datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    normalized = value.strip().replace("Z", "+00:00")
+    try:
+        parsed = dt.datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.datetime.now().astimezone().tzinfo)
+    return parsed
+
+
+def detect_unscanned_sessions(
+    cwd: Path,
+    scope: str | None,
+    start: str,
+    end: str,
+    allowed_slugs: set[str],
+) -> list[dict[str, Any]]:
+    cfg, _ = resolve_config(cwd)
+    section = cfg.get("session_scan")
+    if not isinstance(section, dict) or section.get("enabled") is not True:
+        return []
+    if not allowed_slugs or scope is None:
+        return []
+
+    override = os.environ.get("TRACEWORK_SESSION_INDEX")
+    idx_root = (
+        Path(override).expanduser().resolve()
+        if override
+        else Path.home() / ".tracework" / "session-index"
+    )
+    if not idx_root.exists():
+        return []
+
+    start_date = dt.date.fromisoformat(start)
+    end_date = dt.date.fromisoformat(end)
+    unscanned_sessions: list[dict[str, Any]] = []
+
+    for path in sorted(idx_root.glob("*/*.json")):
+        try:
+            manifest = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+        if not isinstance(manifest, dict) or manifest.get("schema_version") != "tracework.session_index.v1":
+            continue
+        runtime = manifest.get("runtime")
+        session_id = manifest.get("session_id")
+        if not isinstance(runtime, str) or not runtime or not isinstance(session_id, str) or not session_id:
+            continue
+
+        history = manifest.get("cwd_history")
+        if not isinstance(history, list) or not history:
+            continue
+        profiles: dict[tuple[str, str, str], tuple[str, str]] = {}
+        invalid_history = False
+        for item in history:
+            if not isinstance(item, dict) or not isinstance(item.get("cwd"), str):
+                continue
+            try:
+                entry_cwd = Path(item["cwd"]).expanduser().resolve()
+                p_cfg = find_project_config(entry_cwd)
+                if p_cfg is None:
+                    profiles[(str(entry_cwd), "", "unassigned")] = ("", "unassigned")
+                    continue
+                item_cfg, _ = resolve_config(entry_cwd)
+                proj_root = p_cfg.parent.parent.resolve()
+                proj_profile = load_yaml_config(p_cfg).get("profile", {})
+                grp = proj_profile.get("reporting_group") if isinstance(proj_profile, dict) else None
+                grp_str = grp.strip() if isinstance(grp, str) and grp.strip() else "unassigned"
+                slg = item_cfg.get("project_slug")
+                slg_str = slg.strip() if isinstance(slg, str) and slg.strip() else slugify(proj_root.name)
+                profiles[(str(proj_root), slg_str, grp_str)] = (slg_str, grp_str)
+            except (ValueError, OSError, TypeError):
+                invalid_history = True
+                break
+        if invalid_history or len(profiles) != 1:
+            continue
+        slug, group = next(iter(profiles.values()))
+        if not slug or slug not in allowed_slugs:
+            continue
+        if scope != "all" and group != scope:
+            continue
+
+        first_dt = _parse_session_timestamp(manifest.get("first_seen_at"))
+        last_dt = _parse_session_timestamp(manifest.get("last_seen_at"))
+        if first_dt is None or last_dt is None:
+            continue
+        first_d = first_dt.astimezone().date()
+        last_d = last_dt.astimezone().date()
+        overlap_start = max(start_date, first_d)
+        overlap_end = min(end_date, last_d)
+        if overlap_start > overlap_end:
+            continue
+
+        scanned = manifest.get("scanned_through")
+        scanned_map = scanned if isinstance(scanned, dict) else {}
+        unscanned_dates: list[str] = []
+        day = overlap_start
+        while day <= overlap_end:
+            d_str = day.isoformat()
+            w_val = scanned_map.get(d_str)
+            w_dt = _parse_session_timestamp(w_val) if isinstance(w_val, str) else None
+            if w_dt is None or (last_d == day and w_dt < last_dt):
+                unscanned_dates.append(d_str)
+            day += dt.timedelta(days=1)
+
+        if unscanned_dates:
+            unscanned_sessions.append(
+                {
+                    "runtime": runtime,
+                    "session_id": session_id,
+                    "project_slug": slug,
+                    "reporting_group": group,
+                    "unscanned_dates": unscanned_dates,
+                }
+            )
+    return unscanned_sessions
 
 
 def read_report(cwd: Path, report: str, start: str, end: str,
@@ -568,6 +692,10 @@ def read_report(cwd: Path, report: str, start: str, end: str,
         item = {key: project[key] for key in ('slug', 'name', 'path', 'reporting_group')}
         try:
             item['view'] = read_view(vault, slug, start, end, as_of) if vault else None
+            if vault is not None and item['view'] is not None:
+                commitments = read_project_commitments(vault, slug, start, end, as_of)
+                if commitments:
+                    item['commitments'] = commitments
         except (ValueError, OSError, TypeError, KeyError, AttributeError):
             result['failures'].append({'slug': slug, 'reporting_group': group, 'reason': 'raw_read_failed'})
             result['status'] = 'partial'
@@ -578,6 +706,10 @@ def read_report(cwd: Path, report: str, start: str, end: str,
             exclude('unknown_project', incomplete=True)
     if result['status'] == 'partial' and result['write_policy'] == 'normal':
         result['write_policy'] = 'explicit_save_only'
+    selected_slugs = {p['slug'] for rows in result['groups'].values() for p in rows}
+    unscanned = detect_unscanned_sessions(cwd, result['scope'], start, end, selected_slugs)
+    if unscanned:
+        result['unscanned_sessions'] = unscanned
     return result
 
 
@@ -932,8 +1064,8 @@ def load_entries(path: Path) -> list[dict[str, Any]]:
     return [validate_entry(entry) for entry in raw_entries]
 
 
-def append_entries(
-    entry_path: Path,
+def _append_entry_list(
+    entries: list[dict[str, Any]],
     cwd: Path,
     date_value: str | None,
     vault_override: Path | None,
@@ -944,7 +1076,6 @@ def append_entries(
     from tracework_state import validate_slug, validate_correction, effective_records, entry_hash, entry_id
     slug = validate_slug(slug_override or project_slug(cwd, vault))
     week = iso_week(date_value)
-    entries = load_entries(entry_path)
     corrections = [entry for entry in entries if 'correction' in entry]
     if corrections:
         if len(entries) != 1:
@@ -1010,6 +1141,17 @@ def append_entries(
     }
 
 
+def append_entries(
+    entry_path: Path,
+    cwd: Path,
+    date_value: str | None,
+    vault_override: Path | None,
+    slug_override: str | None,
+) -> dict[str, Any]:
+    entries = load_entries(entry_path)
+    return _append_entry_list(entries, cwd, date_value, vault_override, slug_override)
+
+
 def validate_artifact(artifact: Any) -> dict[str, Any]:
     if not isinstance(artifact, dict):
         raise ValueError("artifact must be a JSON object")
@@ -1055,15 +1197,14 @@ def load_artifact(path: Path) -> dict[str, Any]:
     return validate_artifact(json.loads(path.read_text(encoding="utf-8")))
 
 
-def upsert_artifact(
-    artifact_path: Path,
+def _upsert_artifact_data(
+    artifact: dict[str, Any],
     cwd: Path,
     vault_override: Path | None,
     slug_override: str | None,
 ) -> dict[str, Any]:
     cfg, _ = resolve_config(cwd)
     vault = vault_override or Path(str(cfg["knowledge_vault"]))
-    artifact = load_artifact(artifact_path)
     slug = slug_override or project_slug(cwd, vault)
     target_dir = vault / "raw" / "artifacts"
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -1094,6 +1235,187 @@ def upsert_artifact(
         "action": action,
         "total_artifacts": len(existing),
     }
+
+
+def upsert_artifact(
+    artifact_path: Path,
+    cwd: Path,
+    vault_override: Path | None,
+    slug_override: str | None,
+) -> dict[str, Any]:
+    artifact = load_artifact(artifact_path)
+    return _upsert_artifact_data(artifact, cwd, vault_override, slug_override)
+
+
+def validate_commitment(item: Any, default_slug: str | None = None) -> dict[str, Any]:
+    from tracework_state import timestamp, validate_slug
+
+    if not isinstance(item, dict):
+        raise ValueError("commitment must be a JSON object")
+    target_week = item.get("target_week")
+    if not isinstance(target_week, str) or not re.fullmatch(r"\d{4}-W\d{2}", target_week):
+        raise ValueError("commitment target_week must match YYYY-Www")
+    dt.date.fromisocalendar(int(target_week[:4]), int(target_week[6:]), 1)
+
+    statement = item.get("statement")
+    validate_non_empty_string("commitment statement", statement)
+
+    commitment_state = item.get("commitment_state")
+    if commitment_state not in VALID_COMMITMENT_STATES:
+        raise ValueError(
+            "commitment commitment_state must be one of: "
+            + ", ".join(sorted(VALID_COMMITMENT_STATES))
+        )
+
+    slug_value = item["project_slug"] if "project_slug" in item else default_slug
+    slug = validate_slug(slug_value)
+
+    if "id" in item and item["id"] is not None:
+        validate_non_empty_string("commitment id", item["id"])
+        commitment_id = item["id"].strip()
+    else:
+        commitment_id = f"{slug}:{target_week}:{slugify(statement)[:32]}"
+
+    for field in ("closure_criterion", "source"):
+        if field in item and item[field] is not None:
+            validate_non_empty_string(f"commitment {field}", item[field])
+
+    if "status" in item and item["status"] is not None:
+        if item["status"] not in VALID_COMMITMENT_STATUSES:
+            raise ValueError(
+                "commitment status must be one of: "
+                + ", ".join(sorted(VALID_COMMITMENT_STATUSES))
+            )
+
+    if "recorded_at" in item and item["recorded_at"] is not None:
+        validate_non_empty_string("commitment recorded_at", item["recorded_at"])
+        timestamp(item["recorded_at"])
+        recorded_at = item["recorded_at"]
+    else:
+        recorded_at = dt.datetime.now().astimezone().isoformat()
+
+    normalized = dict(item)
+    normalized["id"] = commitment_id
+    normalized["project_slug"] = slug
+    normalized["target_week"] = target_week
+    normalized["statement"] = statement.strip()
+    normalized["commitment_state"] = commitment_state
+    normalized["recorded_at"] = recorded_at
+    return normalized
+
+
+def upsert_commitments(
+    commitments_input: Path | list[dict[str, Any]] | dict[str, Any],
+    cwd: Path,
+    vault_override: Path | None = None,
+    slug_override: str | None = None,
+) -> dict[str, Any]:
+    from tracework_state import validate_slug
+
+    cwd = cwd.expanduser().resolve()
+    cfg, _ = resolve_config(cwd)
+    vault = (vault_override or Path(str(cfg["knowledge_vault"]))).expanduser().resolve()
+    slug = validate_slug(slug_override or project_slug(cwd, vault))
+
+    if isinstance(commitments_input, Path):
+        loaded = json.loads(commitments_input.read_text(encoding="utf-8"))
+    else:
+        loaded = commitments_input
+
+    if isinstance(loaded, dict):
+        raw_items: list[Any] = [loaded]
+    elif isinstance(loaded, list):
+        raw_items = loaded
+    else:
+        raise ValueError("commitments must be a JSON object or array")
+
+    items = [validate_commitment(item, default_slug=slug) for item in raw_items]
+    target_dir = vault / "raw" / "commitments"
+    target_file = target_dir / f"{slug}.json"
+    if target_file.resolve() != target_file:
+        raise ValueError("raw storage symlinks cannot establish project ownership")
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    with json_lock(target_file):
+        existing: list[Any] = []
+        if target_file.exists():
+            existing_data = json.loads(target_file.read_text(encoding="utf-8"))
+            if not isinstance(existing_data, list):
+                raise ValueError(f"target file is not a JSON array: {target_file}")
+            existing = existing_data
+
+        for item in items:
+            for index, row in enumerate(existing):
+                if isinstance(row, dict) and (
+                    row.get("id") == item["id"]
+                    or (
+                        row.get("target_week") == item["target_week"]
+                        and row.get("statement") == item["statement"]
+                    )
+                ):
+                    existing[index] = item
+                    break
+            else:
+                existing.append(item)
+
+        write_json_atomic(target_file, existing)
+    return {
+        "slug": slug,
+        "path": str(target_file),
+        "upserted": len(items),
+        "total_commitments": len(existing),
+    }
+
+
+def read_project_commitments(
+    vault: Path,
+    slug: str,
+    start: str | None = None,
+    end: str | None = None,
+    as_of: str | None = None,
+) -> list[dict[str, Any]]:
+    from tracework_state import timestamp, validate_slug
+
+    validate_slug(slug)
+    target_file = Path(vault).resolve() / "raw" / "commitments" / f"{slug}.json"
+    if not target_file.exists() and not target_file.is_symlink():
+        return []
+    if target_file.resolve() != target_file:
+        raise ValueError("raw storage symlinks cannot establish project ownership")
+    data = json.loads(target_file.read_text(encoding="utf-8"))
+    if not isinstance(data, list):
+        raise ValueError(f"commitments file is not an array: {target_file}")
+
+    cutoff = timestamp(as_of) if as_of else None
+    start_date = dt.date.fromisoformat(start) if start else None
+    end_date = dt.date.fromisoformat(end) if end else None
+    prev_week_monday = (
+        dt.date.fromisocalendar(*start_date.isocalendar()[:2], 1) - dt.timedelta(days=7)
+        if start_date
+        else None
+    )
+
+    result: list[dict[str, Any]] = []
+    for item in data:
+        if not isinstance(item, dict):
+            continue
+        if cutoff is not None:
+            rec = item.get("recorded_at")
+            if rec:
+                if timestamp(rec) > cutoff:
+                    continue
+        if start_date is not None or end_date is not None:
+            tw = item.get("target_week")
+            if not isinstance(tw, str) or not re.fullmatch(r"\d{4}-W\d{2}", tw):
+                continue
+            w_start = dt.date.fromisocalendar(int(tw[:4]), int(tw[6:]), 1)
+            w_end = dt.date.fromisocalendar(int(tw[:4]), int(tw[6:]), 7)
+            if prev_week_monday is not None and w_end < prev_week_monday:
+                continue
+            if end_date is not None and w_start > end_date:
+                continue
+        result.append(item)
+    return result
 
 
 def register_project(
@@ -1161,6 +1483,241 @@ def register_project(
         "path": project_path,
         "reporting_group": resolved_group or "unassigned",
         "total_projects": len(existing),
+    }
+
+
+def _resolve_git_snapshot(cwd: Path) -> dict[str, str] | None:
+    try:
+        top = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        head = subprocess.run(
+            ["git", "rev-parse", "--verify", "HEAD^{commit}"],
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        top_str = top.stdout.strip()
+        commit_str = head.stdout.strip()
+        if top_str and commit_str:
+            return {
+                "type": REPOSITORY_SNAPSHOT_TYPE,
+                "ref": commit_str,
+                "path": str(Path(top_str).expanduser().resolve()),
+            }
+    except (subprocess.SubprocessError, OSError, ValueError):
+        pass
+    return None
+
+
+def prepare_capture(
+    cwd: Path,
+    date_value: str | None = None,
+    vault_override: Path | None = None,
+    slug_override: str | None = None,
+) -> dict[str, Any]:
+    from tracework_state import read_view, validate_slug
+
+    cwd = cwd.expanduser().resolve()
+    cfg, sources = resolve_config(cwd)
+    vault_val = vault_override or cfg.get("knowledge_vault")
+    vault = Path(vault_val).expanduser().resolve() if vault_val else None
+    slug = validate_slug(slug_override or project_slug(cwd, vault))
+
+    project_config = find_project_config(cwd)
+    root = project_config.parent.parent if project_config else next(
+        (path for path in (cwd, *cwd.parents) if (path / ".git").exists()),
+        cwd,
+    )
+    project_profile = load_yaml_config(project_config).get("profile", {}) if project_config else {}
+    group = project_profile.get("reporting_group") if isinstance(project_profile, dict) else None
+    if (not isinstance(group, str) or not group.strip()) and vault is not None:
+        registry_path = vault / "raw" / "projects.json"
+        if registry_path.exists():
+            try:
+                projects = json.loads(registry_path.read_text(encoding="utf-8"))
+                if isinstance(projects, list):
+                    for row in projects:
+                        if (
+                            isinstance(row, dict)
+                            and isinstance(row.get("path"), str)
+                            and same_path(row["path"], root)
+                            and isinstance(row.get("reporting_group"), str)
+                            and row["reporting_group"].strip()
+                        ):
+                            group = row["reporting_group"]
+                            break
+            except (OSError, json.JSONDecodeError):
+                pass
+    reporting_group = group.strip() if isinstance(group, str) and group.strip() else "unassigned"
+
+    if date_value is not None:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_value):
+            raise ValueError("date must be YYYY-MM-DD")
+        dt.date.fromisoformat(date_value)
+        target_date = date_value
+        repository_snapshot = None
+    else:
+        target_date = dt.date.today().isoformat()
+        repository_snapshot = _resolve_git_snapshot(cwd)
+
+    target_week = iso_week(target_date)
+    active_work_streams: list[str] = []
+    open_states: list[dict[str, Any]] = []
+    active_commitments: list[dict[str, Any]] = []
+    continuity_checked = False
+
+    if vault is not None and reporting_group != "unassigned":
+        end_date = dt.date.fromisoformat(target_date)
+        start_28d = (end_date - dt.timedelta(days=27)).isoformat()
+        view = read_view(vault, slug, start_28d, target_date)
+        seen_streams: set[str] = set()
+        for entry in view.get("entries", []):
+            if not isinstance(entry, dict):
+                continue
+            reporting = entry.get("reporting") if isinstance(entry.get("reporting"), dict) else {}
+            ws = entry.get("work_stream") or reporting.get("work_stream")
+            if isinstance(ws, str) and ws.strip() and ws.strip() not in seen_streams:
+                seen_streams.add(ws.strip())
+                active_work_streams.append(ws.strip())
+        open_states = [
+            state for state in view.get("states", [])
+            if isinstance(state, dict) and state.get("state") in {"open", "identified", "proposed", "conflict"}
+        ]
+        active_commitments = read_project_commitments(vault, slug, start_28d, target_date)
+        continuity_checked = True
+
+    return {
+        "config": cfg,
+        "sources": sources,
+        "vault": str(vault) if vault is not None else None,
+        "project_slug": slug,
+        "reporting_group": reporting_group,
+        "target_date": target_date,
+        "target_week": target_week,
+        "repository_snapshot": repository_snapshot,
+        "active_work_streams": active_work_streams,
+        "open_states": open_states,
+        "active_commitments": active_commitments,
+        "continuity_checked": continuity_checked,
+    }
+
+
+def commit_capture(
+    payload_path: Path,
+    cwd: Path,
+    date_value: str | None = None,
+    vault_override: Path | None = None,
+    slug_override: str | None = None,
+    cleanup: bool = True,
+) -> dict[str, Any]:
+    from tracework_state import validate_slug
+
+    cwd = cwd.expanduser().resolve()
+    cfg, _ = resolve_config(cwd)
+    vault = (vault_override or Path(str(cfg["knowledge_vault"]))).expanduser().resolve()
+    slug = validate_slug(slug_override or project_slug(cwd, vault))
+
+    payload = json.loads(payload_path.read_text(encoding="utf-8"))
+    if isinstance(payload, list):
+        raw_entries = payload
+        raw_artifacts: list[Any] = []
+        raw_commitments: list[Any] = []
+        do_register = True
+    elif isinstance(payload, dict):
+        is_bundle = any(
+            k in payload for k in ("entries", "artifacts", "commitments", "register_project")
+        ) and not all(k in payload for k in REQUIRED_FIELDS)
+        if is_bundle:
+            raw_entries = payload.get("entries") if payload.get("entries") is not None else []
+            raw_artifacts = payload.get("artifacts") if payload.get("artifacts") is not None else []
+            raw_commitments = payload.get("commitments") if payload.get("commitments") is not None else []
+            if not isinstance(raw_entries, list):
+                raise ValueError("capture bundle entries must be a list")
+            if not isinstance(raw_artifacts, list):
+                raise ValueError("capture bundle artifacts must be a list")
+            if not isinstance(raw_commitments, list):
+                raise ValueError("capture bundle commitments must be a list")
+            do_register = payload.get("register_project", True) is not False
+        else:
+            raw_entries = [payload]
+            raw_artifacts = []
+            raw_commitments = []
+            do_register = True
+    else:
+        raise ValueError("capture payload must be a JSON object or array")
+
+    validated_entries = [validate_entry(entry) for entry in raw_entries]
+    validated_artifacts = [validate_artifact(artifact) for artifact in raw_artifacts]
+    validated_commitments = [validate_commitment(item, default_slug=slug) for item in raw_commitments]
+
+    entries_result: dict[str, Any] | None = None
+    if validated_entries:
+        entries_result = _append_entry_list(validated_entries, cwd, date_value, vault, slug)
+
+    artifact_cfg = cfg.get("artifact_index")
+    artifact_enabled = artifact_cfg.get("enabled", True) is not False if isinstance(artifact_cfg, dict) else True
+    artifacts_results: list[dict[str, Any]] = []
+    if validated_artifacts and artifact_enabled:
+        artifacts_results = [_upsert_artifact_data(artifact, cwd, vault, slug) for artifact in validated_artifacts]
+
+    commitments_result: dict[str, Any] | None = None
+    if validated_commitments:
+        commitments_result = upsert_commitments(validated_commitments, cwd, vault, slug)
+
+    source_warnings: list[str] = []
+    registration: dict[str, Any] | None = None
+    if do_register:
+        try:
+            registration = register_project(cwd, vault, None, slug, None, None)
+        except Exception as exc:
+            source_warnings.append(f"register_project skipped: {exc}")
+
+    risks = sum(1 for e in validated_entries if e.get("type") == "risk" or e.get("status") == "risk")
+    open_questions = sum(len(e.get("open_questions") or []) for e in validated_entries)
+    abandoned_alternatives = sum(len(e.get("abandoned_alternatives") or []) for e in validated_entries)
+    depths = [e.get("capture_depth") for e in validated_entries if e.get("capture_depth")]
+    depth_rank = {"lite": 0, "standard": 1, "deep": 2}
+    capture_depth = max(depths, key=lambda d: depth_rank.get(d, -1)) if depths else None
+    top_summary = validated_entries[0]["summary"] if validated_entries else ""
+    signal_counts = {
+        "risks": risks,
+        "open_questions": open_questions,
+        "abandoned_alternatives": abandoned_alternatives,
+        "capture_depth": capture_depth,
+        "top_summary": top_summary,
+        "source_warnings": source_warnings,
+    }
+
+    week_label = entries_result["week"] if entries_result else iso_week(date_value)
+    receipt = (
+        f"Vault updated ({slug}, {week_label}): "
+        f"{len(validated_entries)} entries, {len(artifacts_results)} artifacts, "
+        f"{len(validated_commitments)} commitments "
+        f"[risks={risks}, open_questions={open_questions}, abandoned_alternatives={abandoned_alternatives}]"
+    )
+
+    if cleanup:
+        try:
+            payload_path.unlink()
+        except FileNotFoundError:
+            pass
+
+    return {
+        "slug": slug,
+        "vault": str(vault),
+        "entries_result": entries_result,
+        "artifacts_results": artifacts_results,
+        "commitments_result": commitments_result,
+        "registration": registration,
+        "signal_counts": signal_counts,
+        "receipt": receipt,
+        "cleaned_up": bool(cleanup),
     }
 
 
@@ -1237,6 +1794,44 @@ def command_register_project(args: argparse.Namespace) -> int:
     return 0
 
 
+def command_upsert_commitments(args: argparse.Namespace) -> int:
+    vault = Path(args.vault).expanduser().resolve() if args.vault else None
+    result = upsert_commitments(
+        commitments_input=Path(args.commitments).expanduser().resolve(),
+        cwd=Path(args.cwd).expanduser().resolve(),
+        vault_override=vault,
+        slug_override=args.slug,
+    )
+    print_json(result)
+    return 0
+
+
+def command_prepare_capture(args: argparse.Namespace) -> int:
+    vault = Path(args.vault).expanduser().resolve() if args.vault else None
+    result = prepare_capture(
+        cwd=Path(args.cwd).expanduser().resolve(),
+        date_value=args.date,
+        vault_override=vault,
+        slug_override=args.slug,
+    )
+    print_json(result)
+    return 0
+
+
+def command_commit_capture(args: argparse.Namespace) -> int:
+    vault = Path(args.vault).expanduser().resolve() if args.vault else None
+    result = commit_capture(
+        payload_path=Path(args.payload).expanduser().resolve(),
+        cwd=Path(args.cwd).expanduser().resolve(),
+        date_value=args.date,
+        vault_override=vault,
+        slug_override=args.slug,
+        cleanup=not args.no_cleanup,
+    )
+    print_json(result)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Tracework raw storage helper")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -1294,6 +1889,29 @@ def build_parser() -> argparse.ArgumentParser:
     register_parser.add_argument("--priority", choices=["core", "supporting", "exploratory"])
     register_parser.add_argument("--reporting-group", help="Reporting partition such as work or personal")
     register_parser.set_defaults(func=command_register_project)
+
+    commitments_parser = subparsers.add_parser("upsert-commitments", help="Upsert project commitments JSON")
+    commitments_parser.add_argument("--commitments", required=True, help="Path to commitment JSON object or array")
+    commitments_parser.add_argument("--cwd", default=os.getcwd(), help="Project working directory")
+    commitments_parser.add_argument("--vault", help="Knowledge vault override")
+    commitments_parser.add_argument("--slug", help="Project slug override")
+    commitments_parser.set_defaults(func=command_upsert_commitments)
+
+    prepare_parser = subparsers.add_parser("prepare-capture", help="Resolve capture config, git snapshot, and continuity state")
+    prepare_parser.add_argument("--cwd", default=os.getcwd(), help="Project working directory")
+    prepare_parser.add_argument("--date", help="Optional target date in YYYY-MM-DD format")
+    prepare_parser.add_argument("--vault", help="Knowledge vault override")
+    prepare_parser.add_argument("--slug", help="Project slug override")
+    prepare_parser.set_defaults(func=command_prepare_capture)
+
+    commit_parser = subparsers.add_parser("commit-capture", help="Atomically commit capture entries, artifacts, and commitments")
+    commit_parser.add_argument("--payload", required=True, help="Path to capture payload JSON")
+    commit_parser.add_argument("--cwd", default=os.getcwd(), help="Project working directory")
+    commit_parser.add_argument("--date", help="Optional historical date in YYYY-MM-DD format")
+    commit_parser.add_argument("--vault", help="Knowledge vault override")
+    commit_parser.add_argument("--slug", help="Project slug override")
+    commit_parser.add_argument("--no-cleanup", action="store_true", help="Keep payload file after successful commit")
+    commit_parser.set_defaults(func=command_commit_capture)
 
     return parser
 

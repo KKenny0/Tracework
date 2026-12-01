@@ -12,165 +12,130 @@ python <this-skill>/scripts/tracework_raw.py read-report --cwd <project-root> \
   --report <daily|weekly|monthly> --start YYYY-MM-DD --end YYYY-MM-DD
 ```
 
-Pass `--scope` and `--as-of` for explicit group and knowledge-cutoff choices.
-Repeat `--project-slug` to narrow scope. Use the returned `scope`, `scope_source`,
-`reason`, `groups` and failures. Use that selection and skip excluded projects.
+Pass `--scope <group-or-all>` only for explicit user choice, repeat
+`--project-slug` to narrow projects, and pass `--as-of` only for an explicit
+knowledge cutoff. Filters only narrow scope. Use returned `scope`,
+`scope_source`, `reason`, `groups` and failures; do not reconstruct selection or
+read excluded projects through another path.
 
-Scope precedence: explicit user choice → configured `profile.default_reporting_group`
-→ current project's group → implicit-local. Project config overrides global
-settings. Implicit-local means current project only, conversation only, no files.
-An explicitly named `local` group remains an exact group, not this fallback.
+Scope precedence: explicit user choice → `profile.default_reporting_group` →
+current project's group → implicit-local (current project only, conversation
+only, no file writes). Project config overrides global settings. An explicitly
+named `local` group remains an exact group.
 
-The reader selects from registry metadata and raw filenames, plus the current
-project. Only Daily applies `daily_note.repos` when configured. Each project's
-config group overrides registry group; missing classification is `unassigned`.
-Exact-group reports exclude unassigned and other groups. `all` keeps groups
-separate, including unassigned; never rank or write a common judgment across them.
-Duplicate ownership or unreadable metadata stops the affected project's reads.
-Excluded/ambiguous projects are counted without exposing names, paths or refs.
-Only selected projects in `groups` may supply Git, conversation or editorial
-material; skills still handle those sources and audience partition themselves.
+The reader selects from registry metadata, raw filenames, and the current
+project; only Daily applies `daily_note.repos`. Project config group overrides
+registry group; missing classification is `unassigned`. Exact-group reports
+exclude unassigned and other groups. `all` keeps groups separate (including
+unassigned); never rank or write a common judgment across them. Duplicate
+ownership or unreadable metadata stops the affected project's reads and counts
+excluded/ambiguous projects without exposing names, paths or refs. Only selected
+projects in `groups` may supply Git, conversation or editorial material.
 
 ## Effective Facts, Failures and Output
 
-Each selected project carries a `view` from `tracework_state.py`: effective
-entries, period-end states, correction history and diagnostics. Corrections
-apply before period selection. Accepted risks, conflicts and unassociated old
-questions stay visible; raw totals and historical questions are not current state.
-A null view means no vault; continue from scoped conversation and Git evidence.
-An empty view is valid absence of records, not a read failure.
+Each selected project carries a `view` from `tracework_state.py` (effective
+entries, period-end states, correction history, diagnostics) plus optional
+`commitments`. Corrections apply before period selection. Accepted risks,
+conflicts and unassociated old questions stay visible; raw totals and historical
+questions are not current state. A null view means no vault (continue from
+scoped conversation and Git); an empty view is valid absence of records.
 
-`status=partial` means coverage is incomplete: use surviving projects for a
-conversation draft, disclose failures, and make no whole-scope conclusion.
-`write_policy=explicit_save_only` permits saving only after an explicit request
-to save this incomplete draft; ordinary report generation is not that request.
-Existing-file protections still apply. `conversation_only` (no vault, local or
-blocked metadata) writes nothing. `status=blocked` reads no raw; explain the
-metadata problem. Never bypass errors with direct raw or Git fallback for the
-failed project. Complete scoped reports keep their output policy.
+- `status=partial`: incomplete coverage; return a conversation draft from
+  surviving projects, disclose failures, and make no whole-scope conclusion.
+- `write_policy=explicit_save_only`: save only on an explicit request to save
+  this incomplete draft; respect existing-file protections.
+- `conversation_only` (no vault, local or blocked metadata): write nothing.
+- `status=blocked`: read no raw and explain the metadata problem; never bypass
+  errors with direct raw or Git fallback for a failed project.
 
 Reading reports never captures, registers projects, edits raw or advances scan
-watermarks. For a material gap, offer Capture Day for one project/date; use its
-project-root filter only after recovery is explicitly selected.
+watermarks. When `session_scan.enabled` is true and `read-report` returns
+non-empty `unscanned_sessions`, notify the user *before* finalizing a thin or
+`limited` Daily/Weekly report (e.g., `"检测到本周期有 N 个未收口会话，可先批量补录证据"`).
+After explicit selection, recover a single project/date with `--project-root` or
+list a period via `tracework_sessions.py list-period --start YYYY-MM-DD --end YYYY-MM-DD --scope <resolved-scope>`.
 
 ## Current Conversation Evidence
 
-Use facts visible in this task alongside raw, before ranking or Git fallback.
-Require a selected project, matching group or local lane, and in-period work
-date. Message time cannot establish work date. Treat these facts as temporary
-without capture, raw writes, registration, transcript search or watermark updates.
+Admit visible conversation facts only when project, reporting group (or local
+lane), and work date fall within the resolved scope and period; never infer work
+date from message time. Use temporary conversation facts alongside raw before
+ranking and Git fallback without capturing, registering, or updating watermarks.
 
-Deduplicate by exact entry ref, repository plus commit, or existing message
-reference first. Without an exact identifier, merge only the same state change
-in the same project and period; retain distinct acceptance gates and conflicts.
-Repeated assistant descriptions are one source, not independent verification.
-Use actual available refs; when absent say current visible conversation and do
-not invent message IDs. A clear recorded decision can support decision closure
-without a commit. Self-reported completion is recorded, not verified; direct
-visible test/tool evidence supports only the specific check it demonstrates.
-Raw/conversation disagreement remains visible with both sources and a limited
-boundary; do not silently overwrite raw or pick the more optimistic claim.
-Apply audience partition to the evidence appendix as well as the body.
-
-## Competing Conclusions
-
-- Within selected project, group, period and as-of, apply effective raw
-  corrections first. Match the project, target or logical ID, and work
-  `timestamp` before citing correction history. A retraction is history only.
-- An ordinary entry can revise a judgment without changing the raw chain.
-  Prefer it when evidence identifies the exact earlier claim and explains the
-  change (including population or denominator when material). Keep the earlier
-  judgment only as revision history. Preserve independent work and stage timing.
-- Without a clear link or cause, retain the conflict and sources. A repeat
-  review adds only its supported check. Editorial context cannot restore a
-  superseded fact or override effective raw state.
+Deduplicate by exact entry ref, repo+commit, or message ref first; otherwise
+merge only the same state change in the same project and period while retaining
+distinct gates and conflicts. Repeated assistant claims count as one source. Use
+actual refs or state "current visible conversation". A clear recorded decision
+supports decision closure without a commit; self-reported completion is
+`recorded`, while visible test/tool output verifies only the check it
+demonstrates. Keep raw/conversation disagreements visible as `limited`. Apply
+audience partition to both body and evidence appendix.
 
 ## Shared Narrative Spine
 
-Every headline narrative should explain:
+Every headline narrative explains:
 
-1. **Starting situation**: the goal, constraint, risk, or uncertainty at the
-   start of the period.
-2. **Decisive movement**: the action, choice, experiment, or repair that changed
-   the situation.
+1. **Starting situation**: period-start goal, constraint, risk, or uncertainty.
+2. **Decisive movement**: action, choice, experiment, or repair that changed it.
 3. **End state**: what is observably different now.
 4. **Management meaning**: why the change matters to the intended reader.
 5. **Closure boundary**: what is closed, what remains open, and the next gate.
 
-Do not promote implementation volume into narrative importance. Commits, files,
-line counts, tokens, and active days are evidence or coverage metadata.
+Commits, files, line counts, tokens, and active days are coverage metadata, not
+narrative importance.
 
 ## Clear Expression
 
-These ASD-STE100-inspired rules apply to report prose. Preserve the requested
-language and format, raw fields and refs. No controlled-English compliance is
-required or certified.
+Apply these ASD-STE100-inspired clarity rules to human-facing Daily, Weekly and
+Monthly prose (preserving report language and format):
 
-- **Use consistent names.** Keep exact interface labels and distinct concepts.
-  Name the object when a pronoun could be ambiguous.
-- **Keep conditions beside claims.** Include scope, prerequisites, exceptions,
-  negations, and required sequence. Distinguish necessary and sufficient
-  conditions. Put material limits like "tested only locally" in the body.
-- **Preserve status and certainty.** Distinguish advice, permission, requirements
-  and capability. Preserve proposed, decided, started, completed and verified
-  states. Give expected benefits as expectations. An action alone proves no effect.
-- **Shorten without losing meaning.** Cut repetition while keeping causes,
-  boundaries, and unresolved issues. Leave clear wording intact and let the
-  evidence determine sentence length and item count.
-- **Describe concrete changes.** State the problem, action, result and supported
-  impact. Replace vague labels such as "推进" or "赋能" with facts.
+- **Consistent names and referents.** Use one name per project, feature or
+  issue; name the object whenever a pronoun could be ambiguous.
+- **Conditions beside claims.** Attach prerequisites, scope, exceptions and
+  sample limits directly to the claim they qualify. Embed verification boundaries
+  as concrete technical facts inside the sentence (e.g., `"已在 22 个真实样本完成字节级回验，待生产流量灰测"`)
+  rather than appending repetitive boilerplate disclaimers (e.g., `"（仅本地验证，生产未验证，收口条件未记录）"`).
+- **Status and certainty.** Distinguish advice, proposals, decisions, started
+  work, implementation, and verified effects; state expected benefits as
+  expectations.
+- **Concise concrete changes.** Explain problem, action and observable delta
+  without empty buzzwords ("推进", "闭环", "赋能") or fixed word/item counts. State
+  evidence gaps instead of inventing causes, benefits or next steps.
 
-Check whether the body explains the change, its basis and what remains
-unconfirmed. Put detailed provenance in the appendix. State evidence gaps
-without inventing causes, benefits or next steps.
+## Closure Types, Selection and Coverage
 
-## Closure Types
+Closure types: `delivery` (usable state exists), `decision` (direction chosen
+and alternatives bounded), `risk` (root cause or boundary known), and `learning`
+(evidence narrowed the path). For each reporting group, write one period
+judgment, use only as many headlines as evidence supports (ranked by end-state
+significance, management relevance, evidence strength, and planning impact), put
+remaining meaningful streams in portfolio/other-activity, and keep risks and
+open decisions visible.
 
-- `delivery`: a deliverable or usable state now exists.
-- `decision`: a direction is chosen and alternatives are bounded.
-- `risk`: the root cause or risk boundary is known even if remediation remains.
-- `learning`: evidence ruled out or narrowed a path and changes what happens next.
+## Truth Layers and Evidence Boundary
 
-Completion is not the only valid closure. Ongoing work can be report-worthy
-when the uncertainty, decision, or next gate is clear.
+Keep five truth layers distinct in wording:
 
-## Selection and Coverage
+- `recorded intent`: stated goal, rationale, or decision in raw/conversation.
+- `implemented structure`: committed code delta or qualified `repository_snapshot` (does not prove behavior or effect).
+- `tested behavior`: behavior exercised by specific tests or harnesses.
+- `observed effect`: measured outcome in eval or production data within its sample.
+- `target design`: planned architecture/contract from a design doc or `artifact_context` (mark unimplemented when not yet built).
 
-For each reporting group:
+Evidence grades:
 
-- Write one period judgment.
-- Use only as many headlines as the evidence supports; one meaningful change
-  is enough for sparse input. Never pad or truncate material work to meet a count.
-- Put every remaining meaningful stream in a portfolio or other-activity
-  section. Coverage is not the same as headline prominence.
-- Keep risks and unresolved decisions visible even when they do not support a
-  success headline.
-
-Rank headline candidates by end-state significance, management relevance,
-evidence strength, and effect on the next planning decision. Do not rank by
-entry count or commit volume.
-
-## Evidence Boundary
-
-Use the existing evidence grades:
-
-- `verified`: a recorded claim plus direct independent evidence that supports
-  its actual wording.
-- `recorded`: a clear raw or admitted conversation record without independent proof.
+- `verified`: recorded claim plus direct independent proof of its wording.
+- `recorded`: clear raw or admitted conversation record without independent proof.
 - `limited`: fallback, inference, conflict, or semantically incomplete input.
 
-Main prose should remain readable without report-local ids. Put `O#`, `W#`,
-`D#`, and `E#` in a compact evidence appendix when claim-level drill-down is
-useful. A source reference proves where something was recorded, not that the
-recorded effect was independently verified.
+Keep main prose readable without report-local IDs; place `O#`, `W#`, `D#`, `E#`
+in a compact evidence appendix when drill-down helps.
 
 ## Audience Safety
 
-- `work` output must contain no personal or unassigned project titles,
-  summaries, paths, commits, artifacts, or evidence refs.
-- `personal` output must contain no work-project material unless the user
-  explicitly requests a combined private view.
-- `all` output is private by default and must visibly separate groups.
-- When scope is ambiguous and mixed groups exist, prefer the configured default;
-  otherwise produce separate group sections rather than mixing them. Never use
-  an unassigned project in a scoped report merely to avoid an empty result.
+- `work`: no personal or unassigned titles, summaries, paths, commits, artifacts or refs.
+- `personal`: no work material unless a combined private view is explicitly requested.
+- `all`: private by default with visibly separate group sections.
+- Ambiguous scope with mixed groups prefers the configured default or separate
+  group sections; never pull an unassigned project into a scoped report.
