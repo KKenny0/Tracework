@@ -181,6 +181,14 @@ VALID_ARTIFACT_CLAIM_BOUNDARIES = {
 }
 VALID_COMMITMENT_STATES = {"confirmed", "proposed"}
 VALID_COMMITMENT_STATUSES = {"open", "met", "advanced", "blocked", "replanned", "not_started"}
+VALID_LIFECYCLE_STATES = {
+    "open_question": {"open", "answered", "resolved", "obsolete", "promoted_to_decision"},
+    "risk": {"open", "identified", "mitigated", "accepted", "obsolete"},
+    "decision": {"proposed", "chosen", "revised", "superseded"},
+    "artifact": {"draft", "active", "superseded", "obsolete", "missing"},
+}
+FORBIDDEN_REPORTING_ID_KEYS = {"o_id", "w_id", "d_id", "e_id", "report_id", "trace_id"}
+REPORT_LOCAL_ID_RE = re.compile(r"^[OWDE]\d+$")
 
 
 def load_yaml_config(path: Path) -> dict[str, Any]:
@@ -764,10 +772,20 @@ def validate_reporting(entry: dict[str, Any]) -> None:
     if not isinstance(reporting, dict):
         raise ValueError("entry reporting must be an object when present")
 
+    for forbidden_key in FORBIDDEN_REPORTING_ID_KEYS:
+        if forbidden_key in reporting:
+            raise ValueError(f"entry reporting must not store report-local id key '{forbidden_key}'")
+
     outcome = reporting.get("outcome_candidate")
     if outcome is not None:
         if not isinstance(outcome, dict):
             raise ValueError("entry reporting.outcome_candidate must be an object when present")
+        for forbidden_key in FORBIDDEN_REPORTING_ID_KEYS | {"id"}:
+            val = outcome.get(forbidden_key)
+            if (forbidden_key in FORBIDDEN_REPORTING_ID_KEYS and forbidden_key in outcome) or (
+                isinstance(val, str) and REPORT_LOCAL_ID_RE.fullmatch(val.strip())
+            ):
+                raise ValueError("entry reporting.outcome_candidate must not store report-local O#/W#/D#/E# ids")
         kind = outcome.get("kind")
         if kind is not None and kind not in VALID_REPORTING_OUTCOME_KINDS:
             raise ValueError(
@@ -912,6 +930,18 @@ def validate_lifecycle_transition(entry: dict[str, Any]) -> None:
             not isinstance(transition[field], str) or not transition[field].strip()
         ):
             raise ValueError(f"entry lifecycle_transition.{field} must be a non-empty string when present")
+    subject = transition.get("subject")
+    if isinstance(subject, str) and ":" in subject:
+        kind = subject.split(":", 1)[0].strip()
+        allowed = VALID_LIFECYCLE_STATES.get(kind)
+        if allowed is not None:
+            for bound_field in ("from", "to"):
+                state_val = transition.get(bound_field)
+                if state_val is not None and state_val not in allowed:
+                    raise ValueError(
+                        f"entry lifecycle_transition.{bound_field} for '{kind}' must be one of: "
+                        + ", ".join(sorted(allowed))
+                    )
 
 
 def validate_artifact_summary(summary: Any) -> None:
@@ -1608,6 +1638,128 @@ def prepare_capture(
     }
 
 
+def _resolve_project_reporting_group(cwd: Path, vault: Path | None) -> str:
+    project_config = find_project_config(cwd)
+    root = project_config.parent.parent if project_config else next(
+        (path for path in (cwd, *cwd.parents) if (path / ".git").exists()),
+        cwd,
+    )
+    project_profile = load_yaml_config(project_config).get("profile", {}) if project_config else {}
+    group = project_profile.get("reporting_group") if isinstance(project_profile, dict) else None
+    if (not isinstance(group, str) or not group.strip()) and vault is not None:
+        registry_path = vault / "raw" / "projects.json"
+        if registry_path.exists():
+            try:
+                projects = json.loads(registry_path.read_text(encoding="utf-8"))
+                if isinstance(projects, list):
+                    for row in projects:
+                        if (
+                            isinstance(row, dict)
+                            and isinstance(row.get("path"), str)
+                            and same_path(row["path"], root)
+                            and isinstance(row.get("reporting_group"), str)
+                            and row["reporting_group"].strip()
+                        ):
+                            group = row["reporting_group"]
+                            break
+            except (OSError, json.JSONDecodeError):
+                pass
+    return group.strip() if isinstance(group, str) and group.strip() else "unassigned"
+
+
+def _select_top_summary(entries: list[dict[str, Any]]) -> str:
+    if not entries:
+        return ""
+    for entry in entries:
+        if entry.get("archetype") == "decision":
+            return str(entry.get("summary") or "")
+    for entry in entries:
+        impact = entry.get("impact")
+        if isinstance(impact, str) and impact.strip():
+            return str(entry.get("summary") or "")
+    return str(entries[0].get("summary") or "")
+
+
+def _has_durable_locator(artifact: dict[str, Any]) -> bool:
+    if artifact.get("source_availability") == "missing":
+        return False
+    last_seen = artifact.get("last_seen")
+    if isinstance(last_seen, dict) and last_seen.get("exists") is False:
+        return False
+    path_val = artifact.get("path")
+    if isinstance(path_val, str) and path_val.strip() and Path(path_val).expanduser().exists():
+        return True
+    for ref in artifact.get("evidence_refs") or []:
+        if isinstance(ref, str) and (ref.startswith(("http://", "https://", "commit:")) or re.fullmatch(r"[0-9a-fA-F]{7,64}", ref)):
+            return True
+    return False
+
+
+def format_capture_receipt(
+    slug: str,
+    week_label: str,
+    entries: list[dict[str, Any]],
+    artifacts: list[dict[str, Any]],
+    commitments: list[dict[str, Any]],
+    reporting_group: str,
+    capture_depth: str | None,
+    risks: int,
+    open_questions: int,
+    abandoned_alternatives: int,
+    mode: str = "session",
+) -> str:
+    depth_label = capture_depth or "standard"
+    count = len(entries)
+    maintenance_only = bool(entries) and all(e.get("archetype") == "maintenance" for e in entries)
+    if count > 0:
+        lines = [
+            f"已记录 {count} 条进展 -> {slug} ({week_label})",
+            f"depth={depth_label}",
+        ]
+    else:
+        lines = [
+            f"已记录 {len(commitments)} 条目标 / {len(artifacts)} 个 artifact -> {slug} ({week_label})",
+            f"depth={depth_label}",
+        ]
+    top_summary = _select_top_summary(entries)
+    if not top_summary and commitments:
+        top_summary = str(commitments[0].get("statement") or "")
+    if top_summary:
+        lines.extend(["", top_summary])
+    parts: list[str] = []
+    if mode == "checkpoint":
+        if risks > 0 or abandoned_alternatives > 0:
+            if risks > 0:
+                parts.append(f"{risks} 个风险" if maintenance_only else f"⚠️ {risks} 个风险")
+            if open_questions > 0:
+                parts.append(f"{open_questions} 个开放问题" if maintenance_only else f"❓ {open_questions} 个开放问题")
+            if abandoned_alternatives > 0:
+                parts.append(f"{abandoned_alternatives} 个放弃方案" if maintenance_only else f"🔄 {abandoned_alternatives} 个放弃方案")
+        elif open_questions > 0:
+            parts.append(f"{open_questions} 个开放问题" if maintenance_only else f"❓ {open_questions} 个开放问题")
+    else:
+        if risks > 0:
+            parts.append(f"{risks} 个风险" if maintenance_only else f"⚠️ {risks} 个风险")
+        if open_questions > 0:
+            parts.append(f"{open_questions} 个开放问题" if maintenance_only else f"❓ {open_questions} 个开放问题")
+        if abandoned_alternatives > 0:
+            parts.append(f"{abandoned_alternatives} 个放弃方案" if maintenance_only else f"🔄 {abandoned_alternatives} 个放弃方案")
+    if parts:
+        lines.append(" · ".join(parts))
+    for artifact in artifacts:
+        if artifact.get("deletion_behavior") == "source_required" and not _has_durable_locator(artifact):
+            title = artifact.get("title") or artifact.get("id") or "artifact"
+            lines.append(f"⚠️ {title} 缺少 durable locator；删除唯一 local source 后将无法重建精确架构或设计机制")
+    scope = reporting_group if reporting_group and reporting_group != "unassigned" else "local"
+    if mode == "checkpoint":
+        lines.append("→ 已记入本周证据")
+    elif scope == "local":
+        lines.append("→ 已记入本周 local 证据；配置 reporting_group 后可进入 work/personal 分区报告")
+    else:
+        lines.append(f"→ 可进入本周 {scope} 报告主线候选；需要时运行 /tracework:weekly 或「写周报」")
+    return "\n".join(lines)
+
+
 def commit_capture(
     payload_path: Path,
     cwd: Path,
@@ -1615,6 +1767,7 @@ def commit_capture(
     vault_override: Path | None = None,
     slug_override: str | None = None,
     cleanup: bool = True,
+    mode: str | None = None,
 ) -> dict[str, Any]:
     from tracework_state import validate_slug
 
@@ -1622,14 +1775,17 @@ def commit_capture(
     cfg, _ = resolve_config(cwd)
     vault = (vault_override or Path(str(cfg["knowledge_vault"]))).expanduser().resolve()
     slug = validate_slug(slug_override or project_slug(cwd, vault))
+    reporting_group = _resolve_project_reporting_group(cwd, vault)
 
     payload = json.loads(payload_path.read_text(encoding="utf-8"))
+    payload_mode = None
     if isinstance(payload, list):
         raw_entries = payload
         raw_artifacts: list[Any] = []
         raw_commitments: list[Any] = []
         do_register = True
     elif isinstance(payload, dict):
+        payload_mode = payload.get("mode")
         is_bundle = any(
             k in payload for k in ("entries", "artifacts", "commitments", "register_project")
         ) and not all(k in payload for k in REQUIRED_FIELDS)
@@ -1651,6 +1807,10 @@ def commit_capture(
             do_register = True
     else:
         raise ValueError("capture payload must be a JSON object or array")
+
+    resolved_mode = (mode or payload_mode or "session")
+    if resolved_mode not in {"session", "checkpoint"}:
+        raise ValueError("commit-capture mode must be 'session' or 'checkpoint'")
 
     validated_entries = [validate_entry(entry) for entry in raw_entries]
     validated_artifacts = [validate_artifact(artifact) for artifact in raw_artifacts]
@@ -1684,7 +1844,7 @@ def commit_capture(
     depths = [e.get("capture_depth") for e in validated_entries if e.get("capture_depth")]
     depth_rank = {"lite": 0, "standard": 1, "deep": 2}
     capture_depth = max(depths, key=lambda d: depth_rank.get(d, -1)) if depths else None
-    top_summary = validated_entries[0]["summary"] if validated_entries else ""
+    top_summary = _select_top_summary(validated_entries)
     signal_counts = {
         "risks": risks,
         "open_questions": open_questions,
@@ -1701,6 +1861,19 @@ def commit_capture(
         f"{len(validated_commitments)} commitments "
         f"[risks={risks}, open_questions={open_questions}, abandoned_alternatives={abandoned_alternatives}]"
     )
+    formatted_receipt = format_capture_receipt(
+        slug=slug,
+        week_label=week_label,
+        entries=validated_entries,
+        artifacts=validated_artifacts,
+        commitments=validated_commitments,
+        reporting_group=reporting_group,
+        capture_depth=capture_depth,
+        risks=risks,
+        open_questions=open_questions,
+        abandoned_alternatives=abandoned_alternatives,
+        mode=resolved_mode,
+    )
 
     if cleanup:
         try:
@@ -1710,6 +1883,8 @@ def commit_capture(
 
     return {
         "slug": slug,
+        "reporting_group": reporting_group,
+        "mode": resolved_mode,
         "vault": str(vault),
         "entries_result": entries_result,
         "artifacts_results": artifacts_results,
@@ -1717,8 +1892,143 @@ def commit_capture(
         "registration": registration,
         "signal_counts": signal_counts,
         "receipt": receipt,
+        "formatted_receipt": formatted_receipt,
         "cleaned_up": bool(cleanup),
     }
+
+
+def build_schema() -> dict[str, Any]:
+    return {
+        "schema_version": "tracework.schema.v1",
+        "vault_layout": {
+            "registry": "raw/projects.json",
+            "weeks": "raw/weeks/YYYY-WNN/{slug}.json",
+            "artifacts": "raw/artifacts/{slug}.json",
+            "commitments": "raw/commitments/{slug}.json",
+            "months": "raw/months/YYYY-MM/{signals,skeleton}.json",
+        },
+        "entry": {
+            "required_fields": list(REQUIRED_FIELDS),
+            "optional_fields": [
+                "capture_depth",
+                "archetype",
+                "status",
+                "project_area",
+                "work_stream",
+                "impact",
+                "motivation",
+                "root_cause",
+                "related_docs",
+                "evidence_refs",
+                "decision_threads",
+                "exploration_paths",
+                "abandoned_alternatives",
+                "open_questions",
+                "sync_suggestions",
+                "source_refs",
+                "lifecycle_transition",
+                "artifact_context",
+                "reporting",
+                "correction",
+            ],
+            "types": sorted(VALID_TYPES),
+            "sources": sorted(VALID_SOURCES),
+            "new_entry_source": "session-recap",
+            "statuses": sorted(VALID_STATUSES),
+            "capture_depths": sorted(VALID_CAPTURE_DEPTHS),
+            "archetypes": sorted(VALID_ARCHETYPES),
+            "archetype_expected_fields": {k: list(v) for k, v in ARCHETYPE_REQUIRED_FIELDS.items()},
+            "reporting": {
+                "outcome_kinds": sorted(VALID_REPORTING_OUTCOME_KINDS),
+                "impact_boundaries": sorted(VALID_REPORTING_IMPACT_BOUNDARIES),
+                "evidence_boundaries": sorted(VALID_REPORTING_EVIDENCE_BOUNDARIES),
+                "hard_signal_kinds": sorted(VALID_REPORTING_HARD_SIGNAL_KINDS),
+                "forbidden_keys": sorted(FORBIDDEN_REPORTING_ID_KEYS),
+            },
+            "lifecycle_states": {k: sorted(v) for k, v in VALID_LIFECYCLE_STATES.items()},
+            "artifact_context_required_fields": ["artifact_path", "scope", "delta", "source_of_truth"],
+            "nested_shapes": {
+                "reporting": {
+                    "outcome_candidate": {"kind": "outcome|progress|activity", "statement": "string"},
+                    "impact_boundary": "observed|expected|unknown",
+                    "evidence_boundary": "verified|recorded|limited",
+                    "evidence_gap": "string",
+                },
+                "source_refs": [
+                    {
+                        "type": "commit|repository_snapshot|issue|eval|doc|conversation|other",
+                        "ref": "string (full SHA for repository_snapshot)",
+                        "path": "string? (absolute path; required for repository_snapshot)",
+                        "url": "string?",
+                        "note": "string?",
+                        "timestamp": "ISO8601?",
+                    }
+                ],
+                "lifecycle_transition": {
+                    "subject": "string (e.g. risk:raw:..., open_question:raw:..., decision:..., artifact:...)",
+                    "from": "string",
+                    "to": "string",
+                    "reason": "string",
+                },
+                "artifact_context": [
+                    {
+                        "artifact_path": "string (absolute)",
+                        "scope": "string",
+                        "delta": "string",
+                        "open_questions": ["string"],
+                        "source_of_truth": ["string"],
+                    }
+                ],
+                "correction": {
+                    "operation": "replace|retract",
+                    "target_ref": {"week": "YYYY-WNN", "entry_index": "int", "timestamp": "ISO8601"},
+                    "target_hash": "sha256 hex",
+                    "reason": "string",
+                },
+            },
+        },
+        "artifact": {
+            "required_fields": list(REQUIRED_ARTIFACT_FIELDS),
+            "optional_fields": [
+                "repo_relative_path",
+                *ARTIFACT_LIST_FIELDS,
+                "source_entry_refs",
+                "artifact_summary",
+                "last_seen",
+                "source_availability",
+                "deletion_behavior",
+                "superseded_by",
+            ],
+            "types": sorted(VALID_ARTIFACT_TYPES),
+            "statuses": sorted(VALID_ARTIFACT_STATUSES),
+            "source_availability": sorted(VALID_ARTIFACT_SOURCE_AVAILABILITY),
+            "deletion_behavior": sorted(VALID_ARTIFACT_DELETION_BEHAVIOR),
+            "claim_boundaries": sorted(VALID_ARTIFACT_CLAIM_BOUNDARIES),
+            "nested_shapes": {
+                "artifact_summary": {
+                    "scope": "string",
+                    "non_scope": "string",
+                    "key_claims": [{"claim": "string", "evidence_boundary": "navigation_only|recorded_context|direct_evidence", "evidence_refs": ["string"]}],
+                    "key_decisions": ["string"],
+                    "open_questions": ["string"],
+                },
+                "last_seen": {"at": "ISO8601", "exists": "bool", "content_hash": "string?"},
+                "source_entry_refs": [{"week": "YYYY-WNN", "path": "string", "timestamp": "ISO8601", "entry_index": "int"}],
+            },
+        },
+        "commitment": {
+            "required_fields": ["target_week", "statement", "commitment_state", "source"],
+            "optional_fields": ["closure_criterion", "status"],
+            "states": sorted(VALID_COMMITMENT_STATES),
+            "statuses": sorted(VALID_COMMITMENT_STATUSES),
+            "sources": ["capture_goal", "weekly_lock"],
+        },
+    }
+
+
+def command_schema(_args: argparse.Namespace) -> int:
+    print_json(build_schema())
+    return 0
 
 
 def print_json(data: Any) -> None:
@@ -1827,6 +2137,7 @@ def command_commit_capture(args: argparse.Namespace) -> int:
         vault_override=vault,
         slug_override=args.slug,
         cleanup=not args.no_cleanup,
+        mode=args.mode,
     )
     print_json(result)
     return 0
@@ -1911,7 +2222,11 @@ def build_parser() -> argparse.ArgumentParser:
     commit_parser.add_argument("--vault", help="Knowledge vault override")
     commit_parser.add_argument("--slug", help="Project slug override")
     commit_parser.add_argument("--no-cleanup", action="store_true", help="Keep payload file after successful commit")
+    commit_parser.add_argument("--mode", choices=["session", "checkpoint"], help="Capture receipt mode (default: session)")
     commit_parser.set_defaults(func=command_commit_capture)
+
+    schema_parser = subparsers.add_parser("schema", help="Print live JSON schema and allowed enums")
+    schema_parser.set_defaults(func=command_schema)
 
     return parser
 

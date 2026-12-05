@@ -40,7 +40,7 @@ needed:
 - `references/capture-corrections.md`: explicit correction of a stored fact only.
 - `references/capture-day.md`: scan indexed Codex and Claude sessions for one
   date without mixing reporting groups. Read for day mode only.
-- `references/tracework-storage-convention.md`: shared schema and storage rules.
+- Live schema & enums: run `python <this-skill>/scripts/tracework_raw.py schema`.
 
 ## Zero-Config Mode
 

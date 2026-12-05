@@ -80,7 +80,7 @@ try {
   fs.renameSync(missingSkill, `${missingSkill}.bak`);
   assertRejectedWithoutWrites();
   fs.renameSync(`${missingSkill}.bak`, missingSkill);
-  const missingResource = path.join(temp, 'references/tracework-storage-convention.md');
+  const missingResource = path.join(temp, 'references/reporting-narrative-contract.md');
   fs.renameSync(missingResource, `${missingResource}.bak`);
   assertRejectedWithoutWrites();
   fs.renameSync(`${missingResource}.bak`, missingResource);

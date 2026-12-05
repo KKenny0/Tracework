@@ -172,4 +172,3 @@ Before finishing, verify:
 
 - `references/reporting-narrative-contract.md`
 - `references/daily-note-writing.md`
-- `references/config-template.yaml`

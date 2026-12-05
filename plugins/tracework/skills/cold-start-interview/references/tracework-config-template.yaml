@@ -5,19 +5,29 @@ profile:
   default_reporting_group: work
 
 session_scan:
-  enabled: true
+  enabled: true                      # metadata-only Stop-hook indexing (no transcript copies); set false to opt out
   retention_days: 30
 
-# Optional preferences:
+# Optional overrides:
 # profile:
-#   report_language: mixed
-#   weekly_mode: report
-#   team_context: solo
+#   report_language: mixed           # zh | en | mixed
+#   weekly_mode: report              # report | tech; format is brief unless PPT is explicit
+#   team_context: solo               # solo | team | mixed
 # artifact_index:
-#   enabled: true
+#   enabled: true                    # defaults true
+
+# Optional output paths:
+# daily_note:
+#   path: /path/to/Daily Note.md
+#   repos:
+#     - /path/to/repo1
+# weekly_outline:
+#   output_dir: /path/to/Work Diary/Weekly
+# monthly_review:
+#   output_dir: /path/to/Work Diary/Monthly
 
 # Project: {project-root}/.tracework/config.yaml
 # project_slug: my-project
 # profile:
 #   project_name: My Project
-#   reporting_group: work
+#   reporting_group: work            # work | personal | another stable group

@@ -32,6 +32,12 @@ test('catches seven listed dates labeled as six without external context', () =>
   assert.equal(issue.evidence, report);
 });
 
+test('flags leaked internal raw entry IDs in main prose while allowing appendix/code/details blocks', () => {
+  assert.deepEqual(codes('# 周报\n\n完成修复（raw:alpha:2026-W35:2）。'), ['leaked_internal_raw_id']);
+  assert.deepEqual(codes('# 周报\n\n完成修复。\n\n## 附录\n- raw:alpha:2026-W35:2'), []);
+  assert.deepEqual(codes('#### 今日判断\n\n完成修复。\n\n<details>\n<summary>证据</summary>\n\n- raw:alpha:2026-W35:2\n\n</details>'), []);
+});
+
 test('counts distinct dates, not entries on the same date', () => {
   assert.deepEqual(codes('- Raw-backed days: 2（2026-06-02、2026-06-02、2026-06-10）'), []);
   assert.deepEqual(codes('- Raw-backed days: 0'), []);

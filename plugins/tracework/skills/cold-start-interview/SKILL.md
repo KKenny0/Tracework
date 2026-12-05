@@ -84,9 +84,10 @@ Rules:
 - Preserve existing custom keys and nested sections.
 - Do not overwrite an existing vault path without confirmation.
 - Do not store credentials or remote tokens.
-- Missing optional preferences are valid. Consumers infer language, use
-  management-brief Weekly by default, and enable artifact indexing by default.
-  If the user prefers to opt out of `session_scan`, set `session_scan.enabled: false`.
+- Missing optional preferences are valid (see `references/tracework-config-template.yaml`
+  for optional fields). Consumers infer language, use management-brief Weekly by
+  default, and enable artifact indexing by default. If the user prefers to opt out
+  of `session_scan`, set `session_scan.enabled: false`.
 
 ## Register Project
 

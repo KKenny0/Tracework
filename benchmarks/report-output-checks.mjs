@@ -28,8 +28,23 @@ export function checkReportOutput(text, { expectedRawDays = null, coverage = nul
   if (value !== null && typeof value === 'object') {
     issues.push({ code: 'json_instead_of_markdown', line: 1, evidence: body });
   }
+  let inFence = false;
+  let inAppendix = false;
+  let inEvidenceDetails = false;
   for (const [index, line] of text.split(/\r?\n/).entries()) {
+    const trimmed = line.trim();
+    if (trimmed.startsWith('```')) {
+      inFence = !inFence;
+      continue;
+    }
+    if (inFence) continue;
+    if (/^##\s+(?:附录|Appendix|证据)(?=$|[\s：:])/i.test(trimmed)) inAppendix = true;
+    if (/^<details>\s*$/i.test(trimmed)) inEvidenceDetails = true;
     const normalized = line.replace(/[*`]/g, '');
+    if (!inAppendix && !inEvidenceDetails && /\braw:[a-zA-Z0-9][a-zA-Z0-9_-]*:\d{4}-W\d{2}:\d+\b/.test(normalized)) {
+      issues.push({ code: 'leaked_internal_raw_id', line: index + 1, evidence: line });
+    }
+    if (/^<\/details>\s*$/i.test(trimmed)) inEvidenceDetails = false;
     if (coverage) {
       const entries = normalized.match(/^\s*(?:[-+]\s*)?(?:Raw entries|原始记录条数|Raw 覆盖)\s*[:：]\s*(\d+)(?=\s|条|$)/i);
       if (entries && Number(entries[1]) !== coverage.raw_entry_count) {

@@ -372,6 +372,7 @@ class ReportReader(unittest.TestCase):
             'target_id': 'raw:current:2026-W35:0', 'logical_id': 'raw:current:2026-W35:0',
             'timestamp': original['timestamp'], 'captured_at': retract['captured_at'],
             'reason': retract['correction']['reason'],
+            'target_summary': original['summary'],
         }])
 
     def test_monthly_partial_never_writes_without_explicit_save(self):

@@ -111,6 +111,41 @@ function validateSkillDirectory(baseDir, skill) {
   assert(!/\b(?:python|bash|node)\s+scripts\//.test(skillContent), `${skill}/SKILL.md must call bundled scripts with <this-skill>/scripts/...`);
   assert(!/`scripts\//.test(skillContent), `${skill}/SKILL.md must reference bundled scripts as <this-skill>/scripts/...`);
 
+  if (baseDir === sourceSkillsDir) {
+    const refsDir = path.join(skillPath, 'references');
+    const scriptsDir = path.join(skillPath, 'scripts');
+    const existingRefs = new Set(
+      exists(refsDir) ? fs.readdirSync(refsDir).filter(name => fs.statSync(path.join(refsDir, name)).isFile()) : [],
+    );
+    const existingScripts = new Set(
+      exists(scriptsDir) ? fs.readdirSync(scriptsDir).filter(name => fs.statSync(path.join(scriptsDir, name)).isFile()) : [],
+    );
+    const skillDocs = [skillFile];
+    for (const refName of existingRefs) {
+      if (refName.endsWith('.md')) skillDocs.push(path.join(refsDir, refName));
+    }
+    const allTexts = skillDocs.map(docPath => fs.readFileSync(docPath, 'utf-8')).join('\n');
+    for (const docPath of skillDocs) {
+      const docRel = normalizeRel(path.relative(repoRoot, docPath));
+      const docContent = fs.readFileSync(docPath, 'utf-8');
+      const escapes = docContent.match(/(?:\]\(|`)\.\.\/[^\s`)]+/g) || [];
+      assert(escapes.length === 0, `${docRel} must be self-contained without ../ escapes: ${escapes.join(', ')}`);
+      for (const match of docContent.matchAll(/references\/([a-z0-9][a-z0-9-]+\.(?:md|yaml))/g)) {
+        assert(existingRefs.has(match[1]), `${docRel} references missing file references/${match[1]}`);
+      }
+      for (const match of docContent.matchAll(/<this-skill>\/scripts\/([a-z0-9_.-]+)/g)) {
+        assert(existingScripts.has(match[1]), `${docRel} references missing script scripts/${match[1]}`);
+      }
+      assert(!docContent.includes('report_items'), `${docRel} must not reference removed legacy report_items parser`);
+      assert(!/write\s+(?:new\s+)?entries\s+with\s+`?source:\s*["']?arch-doc/i.test(docContent)
+        || docContent.includes('Do not write new entries with `source: "arch-doc"`'),
+        `${docRel} must not instruct writing new arch-doc entries`);
+    }
+    for (const refName of existingRefs) {
+      assert(allTexts.includes(refName), `${skill}/references/${refName} is an orphan reference not linked by SKILL.md or another reference`);
+    }
+  }
+
   const frontmatter = parseSkillFrontmatter(skillPath);
   if (frontmatter) {
     assert(frontmatter.name === skill, `${skill} frontmatter name must be ${skill}`);
@@ -379,6 +414,26 @@ for (const [source, target] of skillCopies) {
   assert(exists(targetPath), `Skill-local copy is missing: ${target}`);
   if (exists(sourcePath) && exists(targetPath)) {
     assert(fs.readFileSync(sourcePath).equals(fs.readFileSync(targetPath)), `Skill-local copy is stale: ${target}`);
+  }
+}
+
+const claudeMdPath = path.join(repoRoot, 'CLAUDE.md');
+if (exists(claudeMdPath)) {
+  const claudeMd = fs.readFileSync(claudeMdPath, 'utf-8');
+  assert(Buffer.byteLength(claudeMd, 'utf-8') <= 300, `CLAUDE.md must stay a minimal pointer (<= 300 bytes), got ${Buffer.byteLength(claudeMd, 'utf-8')}`);
+  assert(claudeMd.includes('AGENTS.md'), 'CLAUDE.md must reference AGENTS.md');
+}
+
+const agentsMdPath = path.join(repoRoot, 'AGENTS.md');
+if (exists(agentsMdPath)) {
+  const agentsBytes = Buffer.byteLength(fs.readFileSync(agentsMdPath, 'utf-8'), 'utf-8');
+  assert(agentsBytes <= 600, `AGENTS.md must stay minimal (<= 600 bytes), got ${agentsBytes}`);
+}
+
+const benchmarksDir = path.join(repoRoot, 'benchmarks');
+if (exists(benchmarksDir)) {
+  for (const entry of fs.readdirSync(benchmarksDir)) {
+    assert(!/TODO.*\.md$/i.test(entry), `benchmarks/${entry} must not track TODO checklists in git`);
   }
 }
 

@@ -132,7 +132,7 @@ Pass both checks before persistence (valid JSON alone does not pass):
 
 ## Raw Entry Shape
 
-Follow `references/tracework-storage-convention.md`. New entries should use:
+Run `python <this-skill>/scripts/tracework_raw.py schema` for live enums, nested field shapes, and required fields. New entries should use:
 
 ```json
 {

@@ -104,7 +104,7 @@ commands in `tracework_raw.py`:
 
 3. **Atomic commit** (validates and writes entries, artifacts, and commitments,
    auto-registers the project, deletes `.tracework/tmp-capture.json`, and
-   prints the formatted receipt):
+   prints `receipt` plus `formatted_receipt`; pass `--mode checkpoint` for shorter checkpoint receipts):
 
    ```bash
    python <this-skill>/scripts/tracework_raw.py commit-capture \

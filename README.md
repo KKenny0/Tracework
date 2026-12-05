@@ -135,7 +135,7 @@ Brief 正文只保留足以改变管理判断的关键信息，完整承诺、�
 ### 4. 报告保护与事实纠错
 
 - **手写保护**：Daily 报告按日期和分组管理写入块。如果检测到人工手改或并发冲突，绝不强行覆盖，而是保留原文并将新草稿返回对话中。部分项目读取失败时同样返回注明缺口的草稿，仅在显式确认时写入文件。
-- **事实更正**：若已存事实有误，可对 Capture 说“**更正这条记录**”，提供原记录与正确事实。更正操作保留原始记录并在原工作期间生效；支持指定历史知悉时点（as-of），确保日、周、月报共享一致的修正视图。写入更正后，请继续使用支持更正的读取器，不要降级到会忽略更正的旧版本。
+- **写入校验与事实更正**：`commit-capture` 在写入时自动校验生命周期状态流转、缺失定位符的 `source_required` 风险与 reporting 字段结构，并按 `session` / `checkpoint` 模式生成固定回执。若已存事实有误，可对 Capture 说“**更正这条记录**”，提供原记录与正确事实；更正操作保留原记录与被撤回摘要（`target_summary`），在原工作期间生效，并支持历史知悉时点（`as-of`），确保日、周、月报共享一致的修正视图。写入更正后，请继续使用支持更正的读取器，不要降级到会忽略更正的旧版本。
 
 ---
 
@@ -154,9 +154,10 @@ Tracework 严格践行本地优先（Local-First）与数据主权原则（详�
 
 ## 本地开发
 
-本项目使用固定映射同步 `canonical → skill-local → bundle`；`check-skills` 只执行只读校验。
+本项目使用固定映射同步 `canonical → skill-local → bundle`。`check-skills` 执行只读静态守卫（同步一致性、路径边界、引用完整性与文档体积上限），实时数据字段与枚举以可执行脚本的 `schema` 输出为准。
 
 ```bash
+python3 scripts/tracework_raw.py schema
 npm --prefix cli run build
 npm --prefix cli run copy-skills
 npm --prefix cli run check-skills

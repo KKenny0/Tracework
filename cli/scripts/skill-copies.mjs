@@ -13,7 +13,9 @@ const copies = (source, skills, target) => skills.map(skill => [source, `skills/
 export const skillCopies = [
   ['references/tracework_state.py', 'scripts/tracework_state.py'],
   ...copies('references/tracework_state.py', officialSkills, 'scripts/tracework_state.py'),
-  ...copies('references/tracework-storage-convention.md', ['capture', 'monthly'], 'references/tracework-storage-convention.md'),
+  ...(officialSkills.includes('cold-start-interview')
+    ? [['references/tracework-config-template.yaml', 'skills/cold-start-interview/references/tracework-config-template.yaml']]
+    : []),
   ...copies('references/reporting-narrative-contract.md', ['daily', 'weekly', 'monthly'], 'references/reporting-narrative-contract.md'),
   ['scripts/tracework_raw.py', 'references/tracework_raw.py'],
   ...copies('scripts/tracework_raw.py', officialSkills, 'scripts/tracework_raw.py'),

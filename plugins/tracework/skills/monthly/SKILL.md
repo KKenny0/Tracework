@@ -20,11 +20,9 @@ coverage, not stronger evidence.
 Read:
 
 - `references/reporting-narrative-contract.md`
-- `references/daily-note-format.md` only when Daily input exists or archiving is requested
 - `references/worklog-summary-template.md`
 - `references/monthly-source-review.md` before drafting and delivering any review
-- `references/project-tagging-guide.md` when Daily project labels are ambiguous
-- `references/tracework-storage-convention.md` only when resolving storage/schema details
+- Run `python <this-skill>/scripts/tracework_raw.py schema` when resolving storage/schema details
 
 ## Inputs and Outputs
 

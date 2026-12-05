@@ -359,10 +359,10 @@ class DailyReporting(unittest.TestCase):
         # Shared clarity rules add ~3k characters; monthly additionally loads
         # its mandatory source-review guide. Keep explicit, bounded read paths.
         paths = {
-            'weekly quick': ([weekly/'SKILL.md', shared], 15000),
-            'weekly brief': ([weekly/'SKILL.md', shared, weekly/'references/weekly-analysis-contract.md', weekly/'references/weekly-brief-template.md'], 33000),
-            'weekly slides': ([weekly/'SKILL.md', shared, weekly/'references/weekly-analysis-contract.md', weekly/'references/weekly-slides-contract.md', weekly/'references/slide-template.md'], 58000),
-            'monthly raw': ([monthly_dir/'SKILL.md', shared, monthly_dir/'references/worklog-summary-template.md', monthly_dir/'references/monthly-source-review.md'], 29000),
+            'weekly quick': ([weekly/'SKILL.md', shared], 5200),
+            'weekly brief': ([weekly/'SKILL.md', shared, weekly/'references/weekly-analysis-contract.md', weekly/'references/weekly-brief-template.md'], 9800),
+            'weekly slides': ([weekly/'SKILL.md', shared, weekly/'references/weekly-analysis-contract.md', weekly/'references/weekly-slides-contract.md', weekly/'references/slide-template.md'], 39000),
+            'monthly raw': ([monthly_dir/'SKILL.md', shared, monthly_dir/'references/worklog-summary-template.md', monthly_dir/'references/monthly-source-review.md'], 24500),
         }
         for name, (files, budget) in paths.items():
             count = sum(len(p.read_text(encoding='utf-8')) for p in files)
@@ -371,7 +371,9 @@ class DailyReporting(unittest.TestCase):
         weekly_text = (weekly/'SKILL.md').read_text(encoding='utf-8')
         self.assertIn('Quick must not load analysis or templates', weekly_text)
         self.assertIn('brief must not load slides rules', weekly_text)
-        self.assertIn('only when Daily input exists', (monthly_dir/'SKILL.md').read_text(encoding='utf-8'))
+        monthly_text = (monthly_dir/'SKILL.md').read_text(encoding='utf-8')
+        self.assertNotIn('daily-note-format.md', monthly_text)
+        self.assertNotIn('project-tagging-guide.md', monthly_text)
 
 
 if __name__ == '__main__':

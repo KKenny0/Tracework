@@ -135,7 +135,7 @@ When explicitly requested (`weekly PPT`, `周报 PPT`, or `presentation outline`
 ### 4. Update Protection & Fact Correction
 
 - **Edit Protection**: Daily reports manage content blocks by date and group. If manual edits or concurrent changes are detected, Tracework preserves the file and returns a draft in the conversation. Partial project read failures also return annotated drafts, saved only on explicit request.
-- **Fact Correction**: If a stored fact is inaccurate, tell Capture to “**correct this record**” and provide the original claim alongside the verified fact. Corrections preserve the original record, apply to the target period, and support historical knowledge cutoffs (`as-of`). Daily, Weekly, and Monthly reports share this unified corrected view.
+- **Write Validation & Fact Correction**: `commit-capture` validates lifecycle state transitions, missing locators on `source_required` entries, and reporting payload fields at write time, and generates structured receipts for `session` and `checkpoint` modes. If a stored fact is inaccurate, tell Capture to “**correct this record**” and provide the original claim alongside the verified fact. Corrections preserve the original record and retracted claim summary (`target_summary`), apply to the target period, and support historical knowledge cutoffs (`as-of`). Daily, Weekly, and Monthly reports share this unified corrected view.
 
 ---
 
@@ -154,9 +154,10 @@ Tracework adheres strictly to **Local-First** principles ([Data Model](docs/data
 
 ## Development
 
-Canonical files are synced via a static map (`canonical → skill-local → bundle`), and `check-skills` performs read-only validation.
+Canonical files are synced via a static map (`canonical → skill-local → bundle`). `check-skills` runs read-only static guards (copy parity, path boundaries, reference integrity, and agent-doc size ceilings), and the live schema and enums are exposed directly by `tracework_raw.py schema`.
 
 ```bash
+python3 scripts/tracework_raw.py schema
 npm --prefix cli run build
 npm --prefix cli run copy-skills
 npm --prefix cli run check-skills
