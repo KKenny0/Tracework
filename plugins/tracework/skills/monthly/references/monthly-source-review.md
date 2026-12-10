@@ -61,6 +61,9 @@ source location and check:
 - **Completeness:** retain material non-headline projects and real scoped
   completion. An unrelated unmeasured business outcome does not reopen a
   completed document change.
+- **Causality:** check that adjacent statements do not imply unverified
+  causality by juxtaposition (insert an evidenced connector or separate them;
+  never invent causality for flow).
 
 Record findings against the exact draft version using source locations and
 report locations. For a paragraph or table with several claims, check each one;
@@ -86,6 +89,9 @@ revision in this invocation. Count every rewriting intervention, whether by an
 automated repair, another agent or yourself, against this one-revision budget.
 Retain version 1 and record who changed what. Resolve the issue in every occurrence
 while preserving the informative opening and material supported results.
+**Reorganize, don't smooth:** fix overclaims by narrowing scope or reordering
+claims directly rather than smoothing grounded numbers, reversals, or clear
+judgments into cold defensive disclaimers just to play it safe.
 
 Reread the complete revised report against the sources, including unchanged
 sections. Do not inherit passes from the previous version. New scope mistakes

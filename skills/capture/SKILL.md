@@ -109,8 +109,8 @@ optional fields.
    - Leave report-local `O#`, `W#`, `D#`, `E#` labels unassigned.
 
 5. **Atomic commit or fallback.**
-   - Pass both standalone-reading and source-fidelity checks in
-     `references/capture-entry-writing.md`.
+   - Pass all three checks (standalone reading, source fidelity, and copy-paste
+     specificity) in `references/capture-entry-writing.md`.
    - Read `references/capture-operations.md`.
    - Write `{project}/.tracework/tmp-capture.json` containing
      `{"entries": [...], "artifacts": [...], "commitments": [...]}` and commit
@@ -151,7 +151,8 @@ one-line setup hint after the Markdown recap.
 
 Before finalizing each entry, check:
 
-- Have both entry-writing checks passed: standalone reading and source fidelity?
+- Have all three entry-writing checks passed: standalone reading, source
+  fidelity, and copy-paste specificity?
 - Is `capture_depth` no heavier than the signal deserves?
 - Does `status` bound the claim as done, ongoing, risk, or decision?
 - Does `reporting.outcome_candidate.kind`, when present, avoid overstating the

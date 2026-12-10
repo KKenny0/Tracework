@@ -7,6 +7,7 @@ comparing baseline (pre-revision) behavior against candidate (post-revision) rul
 
 import json
 import pathlib
+import re
 import sys
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -42,13 +43,14 @@ def evaluate_case(case_id, fixture_file, candidate_entry, baseline_entry, assert
 
 def grade_standalone_reading(entry):
     """Grade standalone reading according to benchmarks/capture-entry-quality.md.
-    Scores 0-2 on Orientation, Explanation, Result boundary, Information hierarchy.
-    Also verifies the 4 Standalone Questions can be answered.
+    Scores 0-2 on Orientation, Explanation, Result boundary, Information hierarchy,
+    and First-hand specificity. Also verifies the 4 Standalone Questions can be answered.
     """
     summary = entry.get("summary", "")
     context = entry.get("context", "")
     reporting = entry.get("reporting", {})
     stmt = reporting.get("outcome_candidate", {}).get("statement", "")
+    combined = f"{summary} {context}"
     
     # 1. Orientation: problem and change clear without opening transcript
     orientation = 2 if len(summary) > 20 and len(context) > 15 else 1
@@ -59,6 +61,23 @@ def grade_standalone_reading(entry):
                             and ("尚未" in stmt or "未" in stmt or "仍待" in stmt or "unverified" in stmt.lower() or "pending" in stmt.lower())) else 1
     # 4. Information hierarchy: main text orients, detail in fields
     info_hierarchy = 2 if len(summary) < 200 and not any(tag in summary for tag in ["commit:", "hash:", "SHA:"]) else 1
+    # 5. First-hand specificity: concrete object + measured delta/cause/reversal (not generic ticket prose)
+    has_concrete_object = bool(
+        re.search(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|[A-Za-z0-9_-]+\.(?:md|py|go|ts|js|json|yaml|yml)\b", combined)
+        or any(tok in combined for tok in ["README", "Protobuf", "channel", "select", "分段锁", "webhook", "死信", "sync-protocol"])
+    )
+    has_specific_signal = bool(
+        re.search(r"\d|O\(", combined)
+        or bool(entry.get("root_cause"))
+        or bool(entry.get("abandoned_alternatives"))
+        or any(tok in combined for tok in ["迁移至", "修正为", "改为", "补充"])
+    )
+    if has_concrete_object and has_specific_signal:
+        first_hand_specificity = 2
+    elif has_concrete_object or has_specific_signal:
+        first_hand_specificity = 1
+    else:
+        first_hand_specificity = 0
     
     # Four questions check
     answers_four_questions = (
@@ -68,14 +87,15 @@ def grade_standalone_reading(entry):
         ("未" in stmt or "仍待" in stmt or "尚未" in stmt or "unverified" in stmt.lower())
     )
     
-    total_score = orientation + explanation + result_boundary + info_hierarchy
+    total_score = orientation + explanation + result_boundary + info_hierarchy + first_hand_specificity
     return {
         "orientation": orientation,
         "explanation": explanation,
         "result_boundary": result_boundary,
         "info_hierarchy": info_hierarchy,
+        "first_hand_specificity": first_hand_specificity,
         "total_score": total_score,
-        "max_score": 8,
+        "max_score": 10,
         "answers_four_questions": answers_four_questions,
     }
 
@@ -390,8 +410,8 @@ def main():
         else:
             print(f"  PASSED {case_id}")
             
-        print(f"  Standalone reading candidate score: {cand_reading['total_score']}/8 (answers 4 questions: {cand_reading['answers_four_questions']})")
-        print(f"  Standalone reading baseline score:  {base_reading['total_score']}/8 (answers 4 questions: {base_reading['answers_four_questions']})")
+        print(f"  Standalone reading candidate score: {cand_reading['total_score']}/{cand_reading['max_score']} (answers 4 questions: {cand_reading['answers_four_questions']})")
+        print(f"  Standalone reading baseline score:  {base_reading['total_score']}/{base_reading['max_score']} (answers 4 questions: {base_reading['answers_four_questions']})")
         for a in eval_res["assertions"]:
             c_status = "PASS" if a["candidate"]["passed"] else "FAIL"
             b_status = "PASS" if a["baseline"]["passed"] else "FAIL"

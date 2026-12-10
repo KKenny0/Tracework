@@ -74,6 +74,13 @@ directly checked results, preserve material changes of direction, and keep
 missing reasons unknown. A checkpoint needs only enough context to explain its
 new result.
 
+Preserve first-hand specifics already present in the session instead of smoothing
+them into bland neutral prose: keep exact measured before/after numbers, concrete
+failure causes, reversals of mind (`assumed X -> disproved by Y -> chose Z`), and
+the user's crisp trade-off phrasing. Name the concrete actor and cause directly
+rather than passive evasion when known, without inventing facts or interrogating
+the user.
+
 Distribute that explanation across existing fields without repeating the full
 narrative:
 
@@ -118,7 +125,7 @@ retrying only invalid rows, unshipped):
 
 ### Before Writing
 
-Pass both checks before persistence (valid JSON alone does not pass):
+Pass all three checks before persistence (valid JSON alone does not pass):
 
 1. **Standalone reading:** using only `summary` and `context`, a colleague can
    state the problem, what changed or was learned, and why; using the whole
@@ -129,6 +136,10 @@ Pass both checks before persistence (valid JSON alone does not pass):
    boundaries—survives without conflating plan with implementation, replay with
    new execution, or reported claims with direct checks. Narrow unsupported
    causality rather than smoothing the story.
+3. **Copy-paste specificity:** ask whether `summary` and `context` could describe
+   another project's ticket on the same topic. If yes, replace generic wording
+   with this session's concrete object, measured delta, or failure mechanism from
+   visible evidence, without fabricating details or asking follow-up questions.
 
 ## Raw Entry Shape
 

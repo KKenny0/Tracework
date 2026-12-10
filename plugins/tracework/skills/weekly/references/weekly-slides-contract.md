@@ -10,7 +10,7 @@ content. Keep this as internal analysis rather than another public page schema:
 ```json
 {
   "primary_audience": "one role, not managers plus peers plus reviewers",
-  "prior_knowledge": "what this audience can safely be assumed to know",
+  "prior_knowledge": "what this audience already knows, assumes, or holds as stale/misconceived",
   "occasion": "live_brief | async_read | technical_review",
   "duration": "optional user-supplied constraint",
   "deck_job": "inform | recommend | decide | request_support | technical_review",
@@ -43,7 +43,10 @@ change-first selection below. Ask at most one combined question only when
 unresolved ambiguity would materially change result selection, grouping, or
 the requested action.
 Never use `reporting_group` alone as the audience definition, and do not mix
-distinct audience roles in one deck.
+distinct audience roles in one deck. Use `prior_knowledge` actively: note what
+the audience already assumes or holds as stale/misconceived, and focus slide
+copy on the gap between that prior expectation and this week's change rather
+than re-explaining known context.
 
 ## Result Selection and Goal Narratives
 

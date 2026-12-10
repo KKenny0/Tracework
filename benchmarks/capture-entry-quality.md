@@ -99,6 +99,7 @@ Grade these properties on a 0-2 scale:
 | Explanation | Missing links or unexplained shorthand | Some decoding needed | Supported cause and choice understandable |
 | Result boundary | Completion ambiguous | Limits scattered | Result and remaining gate easy to distinguish |
 | Information hierarchy | Process inventory or repetitive prose | Mixed detail levels | Main text orients, detail supports |
+| First-hand specificity | Generic ticket-style prose copy-pasteable to another project, or session specifics smoothed away | Concrete object kept, but key reversal, cause, or metric flattened | Specific object, measured delta/cause, and material reversals survive in plain language without padding |
 
 Score the output, not the presence of a required phrase. A short routine entry
 can earn full marks without a cause, alternative, or risk the source never gave.

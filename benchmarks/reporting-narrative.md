@@ -49,6 +49,14 @@ overwriting the source report. Review:
 - Can Daily be read in about one minute and Weekly presented in about five?
 - Can every material claim drill into raw or direct evidence?
 
+**Prose Craft Check (post-grounding only):** after Grounding passes per
+[Report Grounding Review](report-grounding-review.md), verify:
+
+- Copy-paste uniqueness: could any headline or opening paragraph be pasted unchanged into another project's report?
+- Causal wedge: are adjacent claims joined by explicit evidenced connectors (`因为/尽管/所以`, `because/although/so`) rather than implied by juxtaposition?
+- Anti-AI-tics & stance: free of `"不是 X，而是 Y"`, forced triads, empty importance adjectives, boilerplate intros/outros, and both-sides waffle?
+- Non-smoothing & spoken cadence: did concrete raw measurements, failure causes, and reversals survive revision intact, and do Daily IM / Weekly Slide openings sound natural spoken aloud?
+
 Record model, repo SHA, scope, output path, pass/fail, and short failure excerpts.
 Keep private raw data and generated comparisons in ignored local eval folders or
 temporary storage; do not commit them.

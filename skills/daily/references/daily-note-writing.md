@@ -76,7 +76,11 @@ report that tracked duplicates across later retries was removed.”
 
 Each group or local lane with signal needs one clear daily judgment. Make it
 explicit in the lead item by default. Add a separate `今日判断` overview only when
-it adds an independent conclusion about the day. The default body can be as
+it adds an independent conclusion about the day. Lead the daily judgment with
+what changed relative to colleagues' prior expectations rather than a
+topic-defining intro, stop at the last real boundary with no closing platitude,
+and name the evidenced cause of slips or blocks directly instead of passive
+phrasing. The default body can be as
 simple as the following:
 
 ```markdown
@@ -165,7 +169,9 @@ edit after writing, preserve both versions and resolve explicitly.
 When a vault write succeeds, return the saved file path confirmation together
 with a copy-paste-ready **IM / Standup snippet** in the conversation (3–5 lines
 of plain Markdown without HTML `<details>` tags) so the user can paste it directly
-into Feishu / WeCom / Slack:
+into Feishu / WeCom / Slack. Pass the chat/lunch test: the snippet should read
+like something you would actually tell a teammate in chat, free of robotic
+templates or filler adjectives:
 
 ```markdown
 **{YYYY.MM.DD} 日报（{scope}）**

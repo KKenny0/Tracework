@@ -133,7 +133,9 @@ For each reporting group:
 - Write an informative monthly judgment covering actual changes, concrete
   verification, month-end limits and supported next steps. Use as much space as
   those facts need; necessary repetition is acceptable. Introduce independent
-  projects through their own results rather than forcing a shared state.
+  projects through their own results rather than forcing a shared state. Avoid
+  generic copy-pasteable boilerplate in `本月判断` and `阶段结果弧线`; ground
+  every phase judgment in this month's concrete changes and limits.
 - Treat template placeholders as optional: omit unsupported constraints,
   remaining gates or follow-ups. These drafting rules take precedence over the
   template's one-paragraph suggestion and generic empty fields.

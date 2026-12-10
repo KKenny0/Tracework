@@ -148,10 +148,18 @@ versioned copy.
 3. Remove each page in turn. If decision, understanding, and confidence
    remain unchanged, merge, move, or delete it.
 4. Read the deck end to end: the cumulative argument advances without
-   repetition that adds no understanding, action, or confidence; state words
-   such as closed, accepted, or passed name
-   their object, confirmer, and scope; worked examples are internally derivable
-   from stated inputs, and illustrative-only examples are marked.
+   repetition that adds no understanding, action, or confidence, and adjacent
+   slides within the same goal lane justify each other (connectable via
+   `because`, `although`, or `therefore`, not a heading-driven list; reorder or
+   merge within that lane if not, while keeping independent goal-lane boundaries
+   separate without forcing a cross-lane connector or merging lanes). Read every
+   slide title and lead line aloud—cut clunky nested clauses, AI phrasing, or
+   repeated identical sentence structures you would not say across a meeting
+   table. When shortening copy to fit, keep concrete measurements and failure
+   boundaries intact rather than smoothing them into abstract slogans. State
+   words such as closed, accepted, or passed name their object, confirmer, and
+   scope; worked examples are internally derivable from stated inputs, and
+   illustrative-only examples are marked.
 5. Remove each diagram in turn. If it only reformats prose, has an ungrounded
    node or edge, hides its boundary, or does not reduce understanding cost,
    delete it.
