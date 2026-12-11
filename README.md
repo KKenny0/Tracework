@@ -84,7 +84,7 @@ Agent 工作
 | :--- | :--- | :--- |
 | **高频汇报** | `写日报` / `写周报` / `写月报`<br>`/tracework:daily` · `:weekly` · `:monthly` | 面向团队与管理者的进展收口，解释改变了什么、为什么重要与下阶段门槛 |
 | **证据倍增器** | `收工` / `checkpoint`<br>`/tracework:capture` | 自动捕获当前会话的架构决策与关键事实，动态适配 `lite` / `standard` / `deep` 深度 |
-| **按需回溯** | `补录今天` / `扫描今天会话`<br>`/tracework:capture day [date] [scope]` | 仅在指定范围后，扫描已索引的本地会话元数据增量补全当天证据（Transcript 不入库） |
+| **按需回溯** | `补录今天` / `扫描今天会话`<br>`/tracework:capture day [date] [scope]` | 按分组只读发现本地会话元数据与未覆盖 Git 雷达，经你勾选确认后再按项目隔离分析（Transcript 不入库） |
 | **首次配置** | `配置 Tracework`<br>`/tracework:cold-start-interview` | 一次性初始化设置：配置本地 Vault 存储路径、项目身份与报告分组 |
 
 ### 技能矩阵概览

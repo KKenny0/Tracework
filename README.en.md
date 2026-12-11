@@ -84,7 +84,7 @@ Agent Work
 | :--- | :--- | :--- |
 | **High Frequency** | `write daily` / `weekly` / `monthly`<br>`/tracework:daily` · `:weekly` · `:monthly` | Management-facing progress closure: what changed, why it matters, and the next gate. |
 | **Evidence Multiplier** | `wrap up` / `checkpoint`<br>`/tracework:capture` | Checkpoints session facts and architectural decisions, dynamically routed to `lite`, `standard`, or `deep`. |
-| **Optional Recovery** | `capture today`<br>`/tracework:capture day [date] [scope]` | Scans locally indexed session metadata after scope resolution to backfill evidence (transcripts never enter the vault). |
+| **Optional Recovery** | `capture today`<br>`/tracework:capture day [date] [scope]` | Discovers scoped local session metadata and uncovered Git commits, confirms selection with you, then analyzes per project in isolation (transcripts never enter the vault). |
 | **Initial Setup** | `configure Tracework`<br>`/tracework:cold-start-interview` | One-time setup: configures local vault directory, project identity, and reporting scopes. |
 
 ### Skills Overview

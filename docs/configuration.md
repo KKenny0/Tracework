@@ -90,13 +90,16 @@ identity, reporting group, and—when multiple groups exist—the default scope.
 
 Capture Day is an optional enhancement, not a required setup step. When
 global `session_scan.enabled: true`, the plugin's Stop hook indexes session metadata
-under `~/.tracework/session-index/`; it does not read or copy transcript
-content. Run `/tracework:capture day [YYYY-MM-DD] [scope]` explicitly to recover
-report-ready facts. Manual `收工` and `/tracework:capture` always remain valid.
+under `~/.tracework/session-index/`, and running `/tracework:capture day [YYYY-MM-DD] [scope]`
+merges that index with read-only local metadata discovery (built-in for Claude Code and
+Codex) plus an uncovered Git commit radar across registered projects in the active scope.
+No transcript body is read until scope filtering passes and the user confirms which
+sessions to analyze. Manual `收工` and `/tracework:capture` always remain valid (and work
+across any skill-capable agent, including outside a code repo via `--slug <project-slug>`).
 
-Codex requires users to review and trust plugin command hooks. Host or
-organization policy may disable hooks; when that happens, Capture Day reports
-the missing index and normal manual capture continues to work.
+Codex requires users to review and trust plugin command hooks. If host or
+organization policy disables hooks, Capture Day's read-only metadata discovery and
+manual capture continue to work whenever `session_scan.enabled: true`.
 
 ## Doctor
 

@@ -345,6 +345,44 @@ def iso_week(value: str | None = None) -> str:
     return f"{year}-W{week:02d}"
 
 
+def _deepest_registry_matches(
+    resolved_cwd: Path,
+    vault: Path | None,
+) -> tuple[int, list[tuple[dict[str, Any], Path]]]:
+    """Return (max_depth, [(row, reg_root), ...]) for absolute registry rows covering resolved_cwd."""
+    if vault is None:
+        return -1, []
+    reg_path = vault / "raw" / "projects.json"
+    if not reg_path.exists():
+        return -1, []
+    rows = json.loads(reg_path.read_text(encoding="utf-8"))
+    if not isinstance(rows, list):
+        raise ValueError("project registry must be an array")
+    best_depth = -1
+    matches: list[tuple[dict[str, Any], Path]] = []
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        path_val = row.get("path")
+        if not isinstance(path_val, str) or not path_val.strip():
+            continue
+        candidate = Path(path_val).expanduser()
+        if not candidate.is_absolute():
+            continue
+        try:
+            reg_root = candidate.resolve()
+        except OSError:
+            continue
+        if resolved_cwd == reg_root or reg_root in resolved_cwd.parents:
+            depth = len(reg_root.parts)
+            if depth > best_depth:
+                best_depth = depth
+                matches = [(row, reg_root)]
+            elif depth == best_depth:
+                matches.append((row, reg_root))
+    return best_depth, matches
+
+
 def resolve_scope(cwd: Path, requested: str | None, purpose: str, vault_override: Path | None = None) -> dict[str, Any]:
     """Resolve a reporting lane without reading work records or transcripts."""
     if purpose not in {"report", "session"}:
@@ -353,7 +391,8 @@ def resolve_scope(cwd: Path, requested: str | None, purpose: str, vault_override
         validate_non_empty_string("scope", requested)
         return {"scope": requested.strip(), "scope_source": "explicit", "reason": "user_requested"}
 
-    cfg, _ = resolve_config(cwd)
+    resolved_cwd = cwd.expanduser().resolve()
+    cfg, _ = resolve_config(resolved_cwd)
     if vault_override is not None:
         cfg['knowledge_vault'] = str(vault_override)
     profile = cfg.get("profile", {})
@@ -364,26 +403,34 @@ def resolve_scope(cwd: Path, requested: str | None, purpose: str, vault_override
         validate_non_empty_string("profile.default_reporting_group", default)
         return {"scope": default.strip(), "scope_source": "configured", "reason": "default_reporting_group"}
 
-    project_config = find_project_config(cwd)
-    root = project_config.parent.parent if project_config else next(
-        (path for path in (cwd.resolve(), *cwd.resolve().parents) if (path / ".git").exists()),
-        cwd.resolve(),
+    vault = Path(str(cfg["knowledge_vault"])).expanduser().resolve() if cfg.get("knowledge_vault") else None
+    project_config = find_project_config(resolved_cwd)
+    local_root = project_config.parent.parent.resolve() if project_config else None
+    root = local_root if local_root else next(
+        (path for path in (resolved_cwd, *resolved_cwd.parents) if (path / ".git").exists()),
+        resolved_cwd,
     )
     project_profile = load_yaml_config(project_config).get("profile", {}) if project_config else {}
     if not isinstance(project_profile, dict):
         raise ValueError("project profile must be a mapping")
-    group = project_profile.get("reporting_group")
-    reason = "project_config"
-    if group is None and cfg.get("knowledge_vault"):
-        registry = Path(cfg["knowledge_vault"]) / "raw" / "projects.json"
-        if registry.exists():
-            projects = json.loads(registry.read_text(encoding="utf-8"))
-            if not isinstance(projects, list):
-                raise ValueError("project registry must be an array")
+    local_depth = len(local_root.parts) if local_root is not None else -1
+    reg_best_depth, reg_matches = _deepest_registry_matches(resolved_cwd, vault)
+    if reg_best_depth > local_depth:
+        groups = {
+            row.get("reporting_group") for row, _ in reg_matches
+            if isinstance(row.get("reporting_group"), str)
+        }
+        if len(groups) > 1:
+            raise ValueError("conflicting reporting groups for current project")
+        group = next(iter(groups), None)
+        reason = "project_registry"
+    else:
+        group = project_profile.get("reporting_group")
+        reason = "project_config"
+        if group is None and reg_matches:
             groups = {
-                row.get("reporting_group") for row in projects
-                if isinstance(row, dict) and isinstance(row.get("path"), str)
-                and same_path(row["path"], root) and isinstance(row.get("reporting_group"), str)
+                row.get("reporting_group") for row, reg_root in reg_matches
+                if same_path(str(reg_root), root) and isinstance(row.get("reporting_group"), str)
             }
             if len(groups) > 1:
                 raise ValueError("conflicting reporting groups for current project")
@@ -417,29 +464,44 @@ def same_path(left: str, right: Path) -> bool:
 
 
 def project_slug(cwd: Path, vault: Path | None = None) -> str:
-    cfg, _ = resolve_config(cwd)
+    resolved_cwd = cwd.expanduser().resolve()
+    cfg, _ = resolve_config(resolved_cwd)
+    resolved_vault = (
+        vault.expanduser().resolve()
+        if vault is not None
+        else (Path(str(cfg["knowledge_vault"])).expanduser().resolve() if cfg.get("knowledge_vault") else None)
+    )
+    local_cfg_path = find_project_config(resolved_cwd)
+    local_root = local_cfg_path.parent.parent.resolve() if local_cfg_path is not None else None
+    local_depth = len(local_root.parts) if local_root is not None else -1
+
+    try:
+        reg_best_depth, reg_matches = _deepest_registry_matches(resolved_cwd, resolved_vault)
+    except (OSError, ValueError, json.JSONDecodeError):
+        reg_best_depth, reg_matches = -1, []
+
+    if reg_best_depth > local_depth:
+        if len(reg_matches) > 1:
+            raise ValueError("conflicting project registrations for current directory")
+        reg_row, reg_root = reg_matches[0]
+        slug_val = reg_row.get("slug")
+        if isinstance(slug_val, str) and slug_val.strip():
+            return slug_val.strip()
+        return slugify(reg_root.name)
+
     configured = cfg.get("project_slug")
     if isinstance(configured, str) and configured.strip():
         return configured.strip()
 
-    resolved_vault = vault or (Path(str(cfg["knowledge_vault"])) if cfg.get("knowledge_vault") else None)
-    projects_file = resolved_vault / "raw" / "projects.json" if resolved_vault else None
-    if projects_file and projects_file.exists():
-        try:
-            projects = json.loads(projects_file.read_text(encoding="utf-8"))
-            if isinstance(projects, list):
-                for project in projects:
-                    if not isinstance(project, dict):
-                        continue
-                    path_value = project.get("path")
-                    slug_value = project.get("slug")
-                    if isinstance(path_value, str) and isinstance(slug_value, str):
-                        if same_path(path_value, cwd):
-                            return slug_value
-        except json.JSONDecodeError:
-            pass
+    if reg_matches and (local_root is None or reg_best_depth == local_depth):
+        if len(reg_matches) > 1:
+            raise ValueError("conflicting project registrations for current directory")
+        reg_row, _ = reg_matches[0]
+        slug_val = reg_row.get("slug")
+        if isinstance(slug_val, str) and slug_val.strip():
+            return slug_val.strip()
 
-    return slugify(cwd.resolve().name)
+    return slugify(resolved_cwd.name)
 
 
 def _parse_session_timestamp(value: Any) -> dt.datetime | None:
@@ -455,12 +517,104 @@ def _parse_session_timestamp(value: Any) -> dt.datetime | None:
     return parsed
 
 
+def resolve_cwd_project_identity(
+    cwd: Path,
+    vault_override: Path | None = None,
+) -> dict[str, Any]:
+    """Resolve canonical project root, slug, name, and reporting_group for a cwd.
+
+    Precedence:
+    - Deeper root wins between local `.tracework/config.yaml` and absolute paths in
+      `{vault}/raw/projects.json` (prevents an ancestor `.tracework/config.yaml` from
+      shadowing a deeper registry-only personal project, and prevents an unassigned
+      child `.tracework/config.yaml` from falling through to an ancestor registry row).
+    - On equal root, local `.tracework/config.yaml` strictly wins for `reporting_group`.
+    - Duplicate conflicting paths in `projects.json` fail closed (`ambiguous_project`).
+    - Malformed/unreadable config fails closed (`project_metadata_unavailable`).
+    """
+    try:
+        from tracework_state import validate_slug
+
+        resolved_cwd = cwd.expanduser().resolve()
+        cfg, _ = resolve_config(resolved_cwd)
+        vault_val = vault_override or cfg.get("knowledge_vault")
+        vault = Path(str(vault_val)).expanduser().resolve() if vault_val else None
+
+        local_cfg_path = find_project_config(resolved_cwd)
+        local_root = local_cfg_path.parent.parent.resolve() if local_cfg_path is not None else None
+        local_data = load_yaml_config(local_cfg_path) if local_cfg_path is not None else {}
+
+        reg_best_depth, reg_matches = _deepest_registry_matches(resolved_cwd, vault)
+        if len(reg_matches) > 1:
+            return {"reporting_group": "unassigned", "error": "ambiguous_project", "cwd": str(resolved_cwd)}
+
+        reg_row, reg_root = reg_matches[0] if reg_matches else (None, None)
+        local_depth = len(local_root.parts) if local_root is not None else -1
+
+        if local_root is not None and local_depth >= reg_best_depth:
+            local_profile = local_data.get("profile") if isinstance(local_data.get("profile"), dict) else {}
+            group_val = local_profile.get("reporting_group")
+            group = group_val.strip() if isinstance(group_val, str) and group_val.strip() else "unassigned"
+            raw_configured_slug = local_data.get("project_slug")
+            configured_slug = None
+            if raw_configured_slug is not None:
+                if not isinstance(raw_configured_slug, str):
+                    raise ValueError("project_slug must be a string")
+                configured_slug = validate_slug(raw_configured_slug.strip())
+            same_reg = reg_row is not None and reg_root is not None and same_path(str(reg_root), local_root)
+            raw_reg_slug = reg_row.get("slug") if same_reg else None
+            reg_slug = None
+            if raw_reg_slug is not None:
+                if not isinstance(raw_reg_slug, str):
+                    raise ValueError("project registry slug must be a string")
+                reg_slug = validate_slug(raw_reg_slug.strip())
+            if configured_slug and reg_slug and configured_slug != reg_slug:
+                return {"reporting_group": "unassigned", "error": "project_metadata_unavailable", "cwd": str(resolved_cwd)}
+            raw_slug = configured_slug or reg_slug or validate_slug(slugify(local_root.name))
+            name_val = local_profile.get("project_name")
+            if not (isinstance(name_val, str) and name_val.strip()) and same_reg:
+                name_val = reg_row.get("name")
+            name = name_val.strip() if isinstance(name_val, str) and name_val.strip() else local_root.name
+            return {
+                "project_root": str(local_root),
+                "project_slug": raw_slug,
+                "project_name": name,
+                "reporting_group": group,
+                "knowledge_vault": str(vault) if vault is not None else None,
+            }
+
+        if reg_row is not None and reg_root is not None:
+            group_val = reg_row.get("reporting_group")
+            group = group_val.strip() if isinstance(group_val, str) and group_val.strip() else "unassigned"
+            slug_val = reg_row.get("slug")
+            if slug_val is not None:
+                if not isinstance(slug_val, str):
+                    raise ValueError("project registry slug must be a string")
+                raw_slug = validate_slug(slug_val.strip())
+            else:
+                raw_slug = validate_slug(slugify(reg_root.name))
+            name_val = reg_row.get("name")
+            name = name_val.strip() if isinstance(name_val, str) and name_val.strip() else reg_root.name
+            return {
+                "project_root": str(reg_root),
+                "project_slug": raw_slug,
+                "project_name": name,
+                "reporting_group": group,
+                "knowledge_vault": str(vault) if vault is not None else None,
+            }
+
+        return {"reporting_group": "unassigned", "cwd": str(resolved_cwd)}
+    except (ValueError, OSError, UnicodeDecodeError, TypeError, json.JSONDecodeError):
+        return {"reporting_group": "unassigned", "error": "project_metadata_unavailable", "cwd": str(cwd)}
+
+
 def detect_unscanned_sessions(
     cwd: Path,
     scope: str | None,
     start: str,
     end: str,
     allowed_slugs: set[str],
+    vault_override: Path | None = None,
 ) -> list[dict[str, Any]]:
     cfg, _ = resolve_config(cwd)
     section = cfg.get("session_scan")
@@ -478,6 +632,8 @@ def detect_unscanned_sessions(
     if not idx_root.exists():
         return []
 
+    vault_val = vault_override or cfg.get("knowledge_vault")
+    vault = Path(str(vault_val)).expanduser().resolve() if vault_val else None
     start_date = dt.date.fromisoformat(start)
     end_date = dt.date.fromisoformat(end)
     unscanned_sessions: list[dict[str, Any]] = []
@@ -500,25 +656,16 @@ def detect_unscanned_sessions(
         profiles: dict[tuple[str, str, str], tuple[str, str]] = {}
         invalid_history = False
         for item in history:
-            if not isinstance(item, dict) or not isinstance(item.get("cwd"), str):
+            if not isinstance(item, dict) or not isinstance(item.get("cwd"), str) or not item["cwd"].strip():
                 continue
-            try:
-                entry_cwd = Path(item["cwd"]).expanduser().resolve()
-                p_cfg = find_project_config(entry_cwd)
-                if p_cfg is None:
-                    profiles[(str(entry_cwd), "", "unassigned")] = ("", "unassigned")
-                    continue
-                item_cfg, _ = resolve_config(entry_cwd)
-                proj_root = p_cfg.parent.parent.resolve()
-                proj_profile = load_yaml_config(p_cfg).get("profile", {})
-                grp = proj_profile.get("reporting_group") if isinstance(proj_profile, dict) else None
-                grp_str = grp.strip() if isinstance(grp, str) and grp.strip() else "unassigned"
-                slg = item_cfg.get("project_slug")
-                slg_str = slg.strip() if isinstance(slg, str) and slg.strip() else slugify(proj_root.name)
-                profiles[(str(proj_root), slg_str, grp_str)] = (slg_str, grp_str)
-            except (ValueError, OSError, TypeError):
+            ident = resolve_cwd_project_identity(Path(item["cwd"]), vault_override=vault)
+            if ident.get("error"):
                 invalid_history = True
                 break
+            proj_root = str(ident.get("project_root") or ident.get("cwd") or "")
+            slg_str = str(ident.get("project_slug") or "")
+            grp_str = str(ident.get("reporting_group") or "unassigned")
+            profiles[(proj_root, slg_str, grp_str)] = (slg_str, grp_str)
         if invalid_history or len(profiles) != 1:
             continue
         slug, group = next(iter(profiles.values()))
@@ -715,7 +862,7 @@ def read_report(cwd: Path, report: str, start: str, end: str,
     if result['status'] == 'partial' and result['write_policy'] == 'normal':
         result['write_policy'] = 'explicit_save_only'
     selected_slugs = {p['slug'] for rows in result['groups'].values() for p in rows}
-    unscanned = detect_unscanned_sessions(cwd, result['scope'], start, end, selected_slugs)
+    unscanned = detect_unscanned_sessions(cwd, result['scope'], start, end, selected_slugs, vault_override=vault)
     if unscanned:
         result['unscanned_sessions'] = unscanned
     return result
@@ -1104,7 +1251,7 @@ def _append_entry_list(
     cfg, _ = resolve_config(cwd)
     vault = (vault_override or Path(str(cfg["knowledge_vault"]))).resolve()
     from tracework_state import validate_slug, validate_correction, effective_records, entry_hash, entry_id
-    slug = validate_slug(slug_override or project_slug(cwd, vault))
+    slug = validate_slug(slug_override if slug_override is not None else project_slug(cwd, vault))
     week = iso_week(date_value)
     corrections = [entry for entry in entries if 'correction' in entry]
     if corrections:
@@ -1233,12 +1380,16 @@ def _upsert_artifact_data(
     vault_override: Path | None,
     slug_override: str | None,
 ) -> dict[str, Any]:
+    from tracework_state import validate_slug
+
     cfg, _ = resolve_config(cwd)
-    vault = vault_override or Path(str(cfg["knowledge_vault"]))
-    slug = slug_override or project_slug(cwd, vault)
+    vault = (vault_override or Path(str(cfg["knowledge_vault"]))).expanduser().resolve()
+    slug = validate_slug(slug_override if slug_override is not None else project_slug(cwd, vault))
     target_dir = vault / "raw" / "artifacts"
-    target_dir.mkdir(parents=True, exist_ok=True)
     target_file = target_dir / f"{slug}.json"
+    if target_file.is_symlink() or target_file.resolve() != target_file:
+        raise ValueError("raw storage symlinks cannot establish project ownership")
+    target_dir.mkdir(parents=True, exist_ok=True)
 
     with json_lock(target_file):
         existing: list[Any] = []
@@ -1345,7 +1496,7 @@ def upsert_commitments(
     cwd = cwd.expanduser().resolve()
     cfg, _ = resolve_config(cwd)
     vault = (vault_override or Path(str(cfg["knowledge_vault"]))).expanduser().resolve()
-    slug = validate_slug(slug_override or project_slug(cwd, vault))
+    slug = validate_slug(slug_override if slug_override is not None else project_slug(cwd, vault))
 
     if isinstance(commitments_input, Path):
         loaded = json.loads(commitments_input.read_text(encoding="utf-8"))
@@ -1448,6 +1599,24 @@ def read_project_commitments(
     return result
 
 
+def _lookup_registry_by_slug(vault: Path | None, slug: str) -> dict[str, Any] | None:
+    if vault is None:
+        return None
+    registry_path = vault / "raw" / "projects.json"
+    if not registry_path.exists():
+        return None
+    try:
+        projects = json.loads(registry_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(projects, list):
+        return None
+    for row in projects:
+        if isinstance(row, dict) and row.get("slug") == slug:
+            return row
+    return None
+
+
 def register_project(
     cwd: Path,
     vault_override: Path | None,
@@ -1455,16 +1624,20 @@ def register_project(
     slug_override: str | None,
     priority: str | None,
     reporting_group: str | None,
+    no_path: bool = False,
 ) -> dict[str, Any]:
+    from tracework_state import validate_slug
+
     cfg, _ = resolve_config(cwd)
     vault = vault_override or Path(str(cfg["knowledge_vault"]))
-    slug = slug_override or project_slug(cwd, vault)
+    slug = validate_slug(slug_override if slug_override is not None else project_slug(cwd, vault))
     project_name = name or slug.replace("-", " ").title()
     configured_group = cfg.get("profile", {}).get("reporting_group") if isinstance(cfg.get("profile"), dict) else None
-    resolved_group = reporting_group or configured_group
-    if resolved_group is not None:
-        validate_non_empty_string("reporting_group", resolved_group)
-    project_path = str(cwd.resolve())
+    if reporting_group is not None:
+        validate_non_empty_string("reporting_group", reporting_group)
+    if configured_group is not None and not no_path:
+        validate_non_empty_string("reporting_group", configured_group)
+    project_path = None if no_path else str(cwd.resolve())
 
     target_dir = vault / "raw"
     target_dir.mkdir(parents=True, exist_ok=True)
@@ -1478,22 +1651,62 @@ def register_project(
                 raise ValueError(f"target file is not a JSON array: {target_file}")
             existing = data
 
-        updated = False
+        path_idx: int | None = None
+        slug_idx: int | None = None
         for index, item in enumerate(existing):
-            if isinstance(item, dict) and same_path(str(item.get("path", "")), cwd):
-                if not resolved_group and isinstance(item.get("reporting_group"), str):
-                    resolved_group = item["reporting_group"]
-                existing[index]["name"] = project_name
-                existing[index]["slug"] = slug
-                existing[index]["path"] = project_path
-                if priority:
-                    existing[index]["priority"] = priority
-                if resolved_group:
-                    existing[index]["reporting_group"] = resolved_group
-                updated = True
-                break
+            if not isinstance(item, dict):
+                continue
+            item_path = item.get("path")
+            if (not no_path) and isinstance(item_path, str) and item_path.strip() and same_path(item_path, cwd):
+                if path_idx is None:
+                    path_idx = index
+            if item.get("slug") == slug:
+                if slug_idx is None:
+                    slug_idx = index
 
-        if not updated:
+        if path_idx is not None and slug_idx is not None and path_idx != slug_idx:
+            raise ValueError(f"project slug {slug!r} already belongs to another registered project")
+
+        if path_idx is None and slug_idx is not None and not no_path:
+            existing_path = existing[slug_idx].get("path")
+            if isinstance(existing_path, str) and existing_path.strip() and not same_path(existing_path, cwd):
+                raise ValueError(f"project slug {slug!r} is already registered at a different path: {existing_path}")
+
+        target_idx = path_idx if path_idx is not None else slug_idx
+        updated = target_idx is not None
+        final_path = project_path
+
+        if target_idx is not None:
+            item = existing[target_idx]
+            existing_group = item.get("reporting_group") if isinstance(item.get("reporting_group"), str) and item["reporting_group"].strip() else None
+            # Preserve existing reporting_group when attaching a path to an existing pathless project
+            # unless an explicit --reporting-group override was provided.
+            if reporting_group:
+                resolved_group = reporting_group.strip()
+            elif path_idx is None and slug_idx is not None:
+                resolved_group = existing_group or (configured_group.strip() if (not no_path and isinstance(configured_group, str) and configured_group.strip()) else None)
+            else:
+                resolved_group = (configured_group.strip() if (not no_path and isinstance(configured_group, str) and configured_group.strip()) else None) or existing_group
+
+            if not name and isinstance(item.get("name"), str) and item["name"].strip():
+                project_name = item["name"].strip()
+            item["name"] = project_name
+            item["slug"] = slug
+            if project_path is not None:
+                item["path"] = project_path
+                final_path = project_path
+            else:
+                final_path = item.get("path")
+                if "path" not in item:
+                    item["path"] = None
+            if priority:
+                item["priority"] = priority
+            if resolved_group:
+                item["reporting_group"] = resolved_group
+        else:
+            resolved_group = reporting_group.strip() if reporting_group else (
+                configured_group.strip() if (not no_path and isinstance(configured_group, str) and configured_group.strip()) else None
+            )
             entry: dict[str, Any] = {
                 "name": project_name,
                 "slug": slug,
@@ -1510,7 +1723,7 @@ def register_project(
         "action": "updated" if updated else "registered",
         "name": project_name,
         "slug": slug,
-        "path": project_path,
+        "path": final_path,
         "reporting_group": resolved_group or "unassigned",
         "total_projects": len(existing),
     }
@@ -1557,34 +1770,18 @@ def prepare_capture(
     cfg, sources = resolve_config(cwd)
     vault_val = vault_override or cfg.get("knowledge_vault")
     vault = Path(vault_val).expanduser().resolve() if vault_val else None
-    slug = validate_slug(slug_override or project_slug(cwd, vault))
+    slug = validate_slug(slug_override if slug_override is not None else project_slug(cwd, vault))
 
+    identity = resolve_cwd_project_identity(cwd, vault_override=vault)
     project_config = find_project_config(cwd)
-    root = project_config.parent.parent if project_config else next(
-        (path for path in (cwd, *cwd.parents) if (path / ".git").exists()),
-        cwd,
+    root = Path(identity["project_root"]) if isinstance(identity.get("project_root"), str) else (
+        project_config.parent.parent if project_config else next(
+            (path for path in (cwd, *cwd.parents) if (path / ".git").exists()),
+            cwd,
+        )
     )
-    project_profile = load_yaml_config(project_config).get("profile", {}) if project_config else {}
-    group = project_profile.get("reporting_group") if isinstance(project_profile, dict) else None
-    if (not isinstance(group, str) or not group.strip()) and vault is not None:
-        registry_path = vault / "raw" / "projects.json"
-        if registry_path.exists():
-            try:
-                projects = json.loads(registry_path.read_text(encoding="utf-8"))
-                if isinstance(projects, list):
-                    for row in projects:
-                        if (
-                            isinstance(row, dict)
-                            and isinstance(row.get("path"), str)
-                            and same_path(row["path"], root)
-                            and isinstance(row.get("reporting_group"), str)
-                            and row["reporting_group"].strip()
-                        ):
-                            group = row["reporting_group"]
-                            break
-            except (OSError, json.JSONDecodeError):
-                pass
-    reporting_group = group.strip() if isinstance(group, str) and group.strip() else "unassigned"
+    registry_row = _lookup_registry_by_slug(vault, slug) if slug_override else None
+    reporting_group = _resolve_project_reporting_group(cwd, vault, slug_override=slug_override)
 
     if date_value is not None:
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date_value):
@@ -1594,7 +1791,17 @@ def prepare_capture(
         repository_snapshot = None
     else:
         target_date = dt.date.today().isoformat()
-        repository_snapshot = _resolve_git_snapshot(cwd)
+        if slug_override:
+            reg_path = registry_row.get("path") if isinstance(registry_row, dict) else None
+            cwd_own_slug = project_slug(cwd, vault)
+            if (isinstance(reg_path, str) and reg_path.strip() and same_path(reg_path, root)) or (
+                registry_row is None and slug_override == cwd_own_slug
+            ):
+                repository_snapshot = _resolve_git_snapshot(cwd)
+            else:
+                repository_snapshot = None
+        else:
+            repository_snapshot = _resolve_git_snapshot(cwd)
 
     target_week = iso_week(target_date)
     active_work_streams: list[str] = []
@@ -1638,32 +1845,37 @@ def prepare_capture(
     }
 
 
-def _resolve_project_reporting_group(cwd: Path, vault: Path | None) -> str:
-    project_config = find_project_config(cwd)
-    root = project_config.parent.parent if project_config else next(
-        (path for path in (cwd, *cwd.parents) if (path / ".git").exists()),
-        cwd,
-    )
-    project_profile = load_yaml_config(project_config).get("profile", {}) if project_config else {}
-    group = project_profile.get("reporting_group") if isinstance(project_profile, dict) else None
-    if (not isinstance(group, str) or not group.strip()) and vault is not None:
-        registry_path = vault / "raw" / "projects.json"
-        if registry_path.exists():
-            try:
-                projects = json.loads(registry_path.read_text(encoding="utf-8"))
-                if isinstance(projects, list):
-                    for row in projects:
-                        if (
-                            isinstance(row, dict)
-                            and isinstance(row.get("path"), str)
-                            and same_path(row["path"], root)
-                            and isinstance(row.get("reporting_group"), str)
-                            and row["reporting_group"].strip()
-                        ):
-                            group = row["reporting_group"]
-                            break
-            except (OSError, json.JSONDecodeError):
-                pass
+def _resolve_project_reporting_group(
+    cwd: Path,
+    vault: Path | None,
+    slug_override: str | None = None,
+) -> str:
+    if slug_override is not None:
+        if vault is not None:
+            matched = _lookup_registry_by_slug(vault, slug_override)
+            if isinstance(matched, dict):
+                matched_path = matched.get("path")
+                if isinstance(matched_path, str) and matched_path.strip():
+                    try:
+                        candidate = Path(matched_path).expanduser()
+                        if candidate.is_absolute():
+                            local_cfg_path = candidate / ".tracework" / "config.yaml"
+                            if local_cfg_path.is_file():
+                                local_cfg = load_yaml_config(local_cfg_path)
+                                local_profile = local_cfg.get("profile") if isinstance(local_cfg.get("profile"), dict) else {}
+                                local_group = local_profile.get("reporting_group")
+                                return local_group.strip() if isinstance(local_group, str) and local_group.strip() else "unassigned"
+                    except (ValueError, OSError, UnicodeDecodeError):
+                        return "unassigned"
+                reg_group = matched.get("reporting_group")
+                if isinstance(reg_group, str) and reg_group.strip():
+                    return reg_group.strip()
+                return "unassigned"
+        if slug_override != project_slug(cwd, vault):
+            return "unassigned"
+
+    identity = resolve_cwd_project_identity(cwd, vault_override=vault)
+    group = identity.get("reporting_group")
     return group.strip() if isinstance(group, str) and group.strip() else "unassigned"
 
 
@@ -1774,8 +1986,8 @@ def commit_capture(
     cwd = cwd.expanduser().resolve()
     cfg, _ = resolve_config(cwd)
     vault = (vault_override or Path(str(cfg["knowledge_vault"]))).expanduser().resolve()
-    slug = validate_slug(slug_override or project_slug(cwd, vault))
-    reporting_group = _resolve_project_reporting_group(cwd, vault)
+    slug = validate_slug(slug_override if slug_override is not None else project_slug(cwd, vault))
+    reporting_group = _resolve_project_reporting_group(cwd, vault, slug_override=slug_override)
 
     payload = json.loads(payload_path.read_text(encoding="utf-8"))
     payload_mode = None
@@ -1834,7 +2046,21 @@ def commit_capture(
     registration: dict[str, Any] | None = None
     if do_register:
         try:
-            registration = register_project(cwd, vault, None, slug, None, None)
+            existing_by_slug = _lookup_registry_by_slug(vault, slug) if slug_override else None
+            if existing_by_slug is not None:
+                registration = {
+                    "action": "existing",
+                    "name": existing_by_slug.get("name") or slug,
+                    "slug": slug,
+                    "path": existing_by_slug.get("path"),
+                    "reporting_group": reporting_group,
+                }
+            else:
+                cwd_own_slug = project_slug(cwd, vault)
+                pathless = bool(slug_override) and (
+                    slug_override != cwd_own_slug or find_project_config(cwd) is None
+                )
+                registration = register_project(cwd, vault, None, slug, None, None, no_path=pathless)
         except Exception as exc:
             source_warnings.append(f"register_project skipped: {exc}")
 
@@ -2099,6 +2325,7 @@ def command_register_project(args: argparse.Namespace) -> int:
         slug_override=args.slug,
         priority=args.priority,
         reporting_group=args.reporting_group,
+        no_path=args.no_path,
     )
     print_json(result)
     return 0
@@ -2199,6 +2426,7 @@ def build_parser() -> argparse.ArgumentParser:
     register_parser.add_argument("--slug", help="Project slug override")
     register_parser.add_argument("--priority", choices=["core", "supporting", "exploratory"])
     register_parser.add_argument("--reporting-group", help="Reporting partition such as work or personal")
+    register_parser.add_argument("--no-path", action="store_true", help="Register a planning-only project without a local repository path")
     register_parser.set_defaults(func=command_register_project)
 
     commitments_parser = subparsers.add_parser("upsert-commitments", help="Upsert project commitments JSON")

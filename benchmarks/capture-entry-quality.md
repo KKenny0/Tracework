@@ -24,7 +24,8 @@ extraction, explanation, or depth rules.
    a selected excerpt is complete.
 
 For extraction-only runs, supply the same reference set to each arm, including
-`SKILL.md`, entry-writing, routing, operations and storage references. Disable
+`SKILL.md`, `capture-entry-writing.md`, and (for deep/artifact cases)
+`capture-artifacts.md` (depth routing is folded into `SKILL.md`). Disable
 write tools and output drafts without changing the vault. Record this limitation:
 such runs do not test reference discovery, persistence, or artifact side effects.
 Check those separately using packaging checks and a scoped reference-read smoke.

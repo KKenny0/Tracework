@@ -17,182 +17,104 @@ description: >
 
 # Adaptive-Depth Session Recap
 
-Capture session-end or checkpoint signals into Tracework raw entries. The goal
-is not a chronological diary. Preserve the lightest durable work signal that
-can improve Daily, Weekly, and Monthly and support evidence drill-down when needed.
+Capture session-end or checkpoint signals into Tracework raw entries. Preserve
+the lightest durable work signal that improves Daily, Weekly, and Monthly and
+supports evidence drill-down when needed.
 
-Tracework is reporting-first: Daily, Weekly, and Monthly can still produce
-direct value without a fresh capture. Capture improves their evidence boundary
-and preserves the facts behind their conclusions.
+Tracework is reporting-first: Daily, Weekly, and Monthly deliver value without
+a fresh capture; Capture strengthens their evidence boundary and preserves the
+facts behind their conclusions.
 
 ## Progressive References
 
-Keep this file focused on routing and workflow. Read these references only when
-needed:
+Read only the references required for the active path:
 
-- `references/capture-routing.md`: choose `capture_depth` and handle explicit
-  lite/standard/deep overrides. Read before finalizing entries.
-- `references/capture-entry-writing.md`: build a standalone explanation before
-  filling raw fields; check source fidelity, then add evidence, artifact context,
-  reporting metadata, and Markdown fallback. Read for every entry.
-- `references/capture-operations.md`: resolve config, call `tracework_raw.py`,
-  write artifact dossiers, and format quiet receipts.
-- `references/capture-corrections.md`: explicit correction of a stored fact only.
-- `references/capture-day.md`: scan indexed Codex and Claude sessions for one
-  date without mixing reporting groups. Read for day mode only.
-- Live schema & enums: run `python <this-skill>/scripts/tracework_raw.py schema`.
+- **Hot path (read before drafting entries):**
+  - `references/capture-entry-writing.md`: continuity, archetypes, standalone
+    explanation, three-check quality gate, core raw entry shape, reporting
+    metadata, and Fruit Check.
+- **Cold path (read ONLY when triggered):**
+  - `references/capture-artifacts.md`: read ONLY when `capture_depth` is `deep`
+    or when the session created or materially changed a durable artifact
+    (`DESIGN.md`, `PLAN.md`, `AGENTS.md`, contracts, etc.).
+  - `references/capture-operations.md`: read ONLY when no vault is configured
+    (zero-config Markdown fallback), when `prepare-capture`/`commit-capture`
+    fails or times out (>10s), when verbose recap is requested, or for low-level
+    subcommands / Stop hook troubleshooting. **Do NOT read this file on a normal
+    successful vault capture.**
+  - `references/capture-corrections.md`: explicit correction of a stored fact only.
+  - `references/capture-day.md`: day mode (`/tracework:capture day`), multi-day
+    `--start/--end` recovery, or targeted evidence recovery only.
+- Live schema & enums (only when uncertain): `python <this-skill>/scripts/tracework_raw.py schema`.
+
+## Depth Routing
+
+Choose one session-level `capture_depth` without asking the user. Respect explicit overrides first:
+- `lite`: "简单记一下", "brief", "quick capture", `/tracework:capture lite`
+- `standard`: `/tracework:capture standard`, ordinary explicit capture
+- `deep`: "深入记录", "记住这个决策", "记录这个取舍", "deep", `/tracework:capture deep`
+
+Otherwise route dynamically from evidence (choose the lightest depth that preserves the reusable signal; for mixed signals pick the highest justified depth):
+
+| Depth | Use when | Entries | Expected fields |
+|---|---|---|---|
+| `lite` | Routine progress, small fix, docs/tests/config cleanup, low-risk completion without durable decision evidence | 1 | Core fields + obvious `archetype`/`status`/`reporting`; visible `evidence_refs` only; skip artifact dossiers |
+| `standard` | Normal build, repair, investigation, or decision with clear goal, impact, risk, or evidence boundary | 1-3 | Core + `archetype`, `status`, `motivation`, `impact`, `reporting`, risks, open questions, work stream hints |
+| `deep` | Architecture/product/schema/prompt contract decision, rejected alternatives, durable artifact dossier, major root-cause repair, recurring risk | 1-5 | Full trade-offs, `decision_threads`, `lifecycle_transition`, `abandoned_alternatives`/`root_cause`, typed `source_refs`, and `artifact_context`/dossiers when material |
+
+- **Checkpoint mode**: usually `lite` or `standard` (`deep` only for durable decisions/contracts/major risks); prefer `status: "ongoing"` unless capturing a completed phase, resolved repair, or chosen decision.
+- **Deep is justified by decision or contract importance**, not token count or session length.
 
 ## Zero-Config Mode
 
-This skill works with or without a configured knowledge vault:
-
-- With a vault: write entries to
-  `{vault}/raw/weeks/{ISO-week}/{project-slug}.json`; write artifact dossiers
-  to `{vault}/raw/artifacts/{project-slug}.json` only when the routed capture
-  depth and session signal justify it. Keep output quiet by default.
-- Without a vault: return structured Markdown in the conversation. Do not write
-  files or create directories. Add a one-line setup hint.
-
-Zero-config mode is best-effort. Fill fields that are supported by the
-conversation and local evidence, but do not interrogate the user just to enrich
-optional fields.
+- **With a vault**: commit via `commit-capture` and keep output quiet by default.
+- **Without a vault** (`prepare-capture` returns `"vault": null`): read `references/capture-operations.md` and return the structured Markdown fallback recap in the conversation with the one-line setup hint. Do not write files or create directories, and do not interrogate the user for optional fields.
 
 ## Workflow
 
-1. **Detect mode and depth.**
-   - For a mistaken stored fact, follow `references/capture-corrections.md`.
-     Wording edits change reports only; later real changes use `lifecycle_transition`.
-   - Default mode is session-end capture.
-   - Use checkpoint mode for "checkpoint", "记一下当前进展", or
-     `/tracework:capture checkpoint`.
-   - Use goal capture when the user states a weekly/period goal or commitment
-     (such as "这周目标/主线是...", `/tracework:capture goal`), recording structured
-     items in the `"commitments"` array alongside any session entries.
-   - Use day mode for `/tracework:capture day [YYYY-MM-DD] [scope]` (or date
-     range `--start/--end` period recovery). Read `references/capture-day.md`.
-   - Read `references/capture-routing.md`, then choose one session-level
-     `capture_depth`: `lite`, `standard`, or `deep` (respect explicit overrides).
+1. **Route mode and depth (inline).**
+   - Stored-fact mistake -> follow `references/capture-corrections.md`.
+   - Day / period / targeted recovery -> follow `references/capture-day.md`.
+   - Checkpoint ("checkpoint", "记一下当前进展", `/tracework:capture checkpoint`) or goal ("这周目标/主线是...", `/tracework:capture goal`) or default session-end -> choose `capture_depth` from `## Depth Routing` above.
 
-2. **Preflight read & lifecycle closing check.**
-   - For session-end, checkpoint, or goal capture, run the single preflight helper:
-     `python <this-skill>/scripts/tracework_raw.py prepare-capture --cwd "$PWD"`
-     This returns resolved config, slug, confirmed `reporting_group`, current
-     Git `repository_snapshot`, 28-day `active_work_streams`, `open_states`, and
-     `active_commitments`. (For Capture Day's historical target dates, follow
-     `references/capture-entry-writing.md`'s Recent Project Context lookup.)
-   - Inspect `open_states` from `prepare-capture`. When this session answers an
-     existing open question (`open_question:raw:{slug}:{week}:{idx}:{q_idx}`),
-     mitigates/accepts a risk (`risk:raw:{slug}:{week}:{idx}`), or settles a
-     decision, bind its exact `subject` ID in `lifecycle_transition`
-     (`from: "open"`, `to: "answered" | "mitigated" | "accepted" | "chosen"`)
-     so resolved states close cleanly rather than lingering as zombie open states.
+2. **Preflight read + entry-writing rules (run in parallel).**
+   - Run `python <this-skill>/scripts/tracework_raw.py prepare-capture --cwd "$PWD"` and read `references/capture-entry-writing.md` in the same turn. When capturing outside a repo (e.g., planning in a vault or general chat) and the user names a target project, pass `--slug <project-slug>` to both `prepare-capture` and `commit-capture` so Tracework resolves `reporting_group` and 28-day continuity from `raw/projects.json` without attaching an unrelated repo snapshot (for a new repo-less planning project, register once via `register-project --no-path --slug <slug> --reporting-group <group>`).
+   - `prepare-capture` returns resolved config, `vault`, `project_slug`, confirmed `reporting_group`, Git `repository_snapshot`, 28-day `active_work_streams`, `open_states`, and `active_commitments`.
+   - If `vault` is `null` or `prepare-capture` fails/times out (>10s), read `references/capture-operations.md` and emit the Markdown fallback recap.
 
-3. **Extract signals.**
-   - Read `references/capture-entry-writing.md`.
-   - Classify the primary archetype (`decision`, `repair`, `investigation`,
-     `build`, or `maintenance`) and draft the standalone explanation before
-     filling fields. Group related work into 1-3 entries (at most 5 for broad
-     sessions).
-   - Reuse matching `active_work_streams` verbatim and attach the preflight
-     `repository_snapshot` to code-backed entries. Never backfill Capture Day
-     with today's `HEAD`.
-   - When the user stated a weekly/period goal or commitment, add a structured
-     commitment object (`target_week`, `statement`, `commitment_state: "confirmed"`,
-     `closure_criterion`, `source: "capture_goal"`).
+3. **Extract signals & build payload.**
+   - Follow `references/capture-entry-writing.md`: choose primary `archetype`, draft standalone explanation, reuse matching `active_work_streams` verbatim, attach `repository_snapshot` to code-backed entries, and bind any resolved `open_states` subject ID in `lifecycle_transition`.
+   - Group related work into 1-3 entries (at most 5 for broad sessions); add `"commitments"` items when the user stated a weekly/period goal.
+   - Read `references/capture-artifacts.md` ONLY if `capture_depth` is `deep` or a durable artifact materially changed; omit `artifact_context` and `"artifacts"` otherwise.
+   - Pass all three checks (standalone reading, source fidelity, copy-paste specificity) and leave report-local `O#`, `W#`, `D#`, `E#` labels unassigned.
 
-4. **Generate raw payload.**
-   - Include `capture_depth` on every new `session-recap` entry; add minimal
-     `reporting` only when the boundary is clear.
-   - Add `artifact_context` and artifact dossiers only when the session
-     materially changed durable artifacts or routed to `deep` (compact recoverable
-     digest; preserve last local path + typed `doc` ref when moved to cloud).
-   - Leave report-local `O#`, `W#`, `D#`, `E#` labels unassigned.
-
-5. **Atomic commit or fallback.**
-   - Pass all three checks (standalone reading, source fidelity, and copy-paste
-     specificity) in `references/capture-entry-writing.md`.
-   - Read `references/capture-operations.md`.
-   - Write `{project}/.tracework/tmp-capture.json` containing
-     `{"entries": [...], "artifacts": [...], "commitments": [...]}` and commit
-     atomically via `tracework_raw.py commit-capture --payload .tracework/tmp-capture.json --cwd "$PWD"`.
-     (`commit-capture` validates and commits all three surfaces, auto-registers
-     the project, removes the temp payload, and returns the formatted receipt.)
-   - If no vault is configured or helper calls fail, return the Markdown recap
-     instead of blocking the user.
+4. **Atomic commit & quiet receipt.**
+   - Write the temp payload via the Write tool (never bash heredoc/redirect) containing `{"entries": [...], "artifacts": [...], "commitments": [...]}` (omit empty keys or pass `[]`). Inside a configured project repo use `{project}/.tracework/tmp-capture.json`; when capturing outside a repo with `--slug <slug>` (so you never write under `~/` or an unrelated repo's `.tracework/`), use `{vault}/.tracework-tmp-capture-{slug}.json`.
+   - Run `python <this-skill>/scripts/tracework_raw.py commit-capture --payload <temp-payload-path> --cwd "$PWD"` (add `--slug <project-slug>` when targeting an external or repo-less project; pass `--mode checkpoint` for checkpoints).
+   - `commit-capture` validates and commits all surfaces, auto-registers the project, deletes the temp file, and returns `formatted_receipt`.
+   - Output `formatted_receipt` directly, appending `: {one short factual routing reason}` to the `depth=...` line (e.g. `depth=standard: captured outcome, risk, and evidence boundary`). Do NOT read `references/capture-operations.md` unless `commit-capture` fails/times out or the user explicitly asked for verbose output ("verbose", "show recap", "展开总结").
 
 ## Output Policy
 
-Vault mode returns a concise confirmation plus a capture receipt from
-`references/capture-operations.md`. Include:
-
-- chosen depth and one short routing reason;
-- the top durable summary;
-- non-zero risk / open-question / abandoned-alternative counts only;
-- one forward-looking line that connects this capture to later Daily/Weekly
-  reports (for example that it can enter this week's report candidates).
-- when a `source_required` artifact has no durable locator, one explicit warning
-  that deleting its only local copy will prevent exact design reconstruction.
-
-Keep the default vault reply about six lines or fewer. Do not dump transcript
-bodies or long recaps unless verbose mode is requested.
-
-Day mode returns one aggregate scan receipt. Never echo transcript bodies or
-paths. List only counts, project names, and explicit skip reasons.
-
-Verbose output is opt-in. Treat "verbose", "show recap", "展开总结", or an
-explicit request to inspect the recap as permission to include the Markdown
-recap after the receipt.
-
-Zero-config mode is always verbose because the conversation output is the only
-deliverable. It does not need the short vault receipt; keep the existing
-one-line setup hint after the Markdown recap.
+- **Vault mode (default)**: return `formatted_receipt` (~6 lines or fewer, with the short factual routing reason on line 2). Omit zero counts (already handled by `commit-capture`). Do not dump transcript bodies or long recaps unless verbose output is requested.
+- **Day mode**: return one aggregate scan receipt (see `references/capture-day.md`). Never echo transcript bodies or paths.
+- **Zero-config mode**: always verbose (Markdown recap + one-line setup hint from `references/capture-operations.md`); no short vault receipt needed.
 
 ## Quality Gate
 
-Before finalizing each entry, check:
-
-- Have all three entry-writing checks passed: standalone reading, source
-  fidelity, and copy-paste specificity?
-- Is `capture_depth` no heavier than the signal deserves?
-- Does `status` bound the claim as done, ongoing, risk, or decision?
-- Does `reporting.outcome_candidate.kind`, when present, avoid overstating the
-  evidence?
-- Can Daily, Weekly, and Monthly recover the state change and next gate from
-  factual fields without relying on pre-written channel prose?
-- Are git, files, docs, and logs treated as evidence or coverage rather than
-  outcomes by themselves?
-- Does every visible commit `source_refs` item include the repository root in
-  `path` when that root is known?
-- Does every `repository_snapshot` use the full committed `HEAD` object id and
-  absolute repository root, without implying that uncommitted work is included?
-- Are durable artifacts represented through `artifact_context` or dossier
-  metadata only when they are material?
-- If an artifact is `source_required`, is there a durable commit, path, or
-  remote document locator? If not, warn that deleting the only local copy will
-  prevent later reconstruction of exact architecture or design mechanics.
-- For checkpoint mode, is this a durable stage signal rather than a progress
-  log?
-
-Before finalizing vault-mode user output, also check:
-
-- Does the receipt include a top summary grounded in the written entries?
-- Are zero counts omitted rather than shown as "0 个"?
-- Is there exactly one forward-looking report line (candidate for weekly/daily,
-  or checkpoint "已记入本周证据")?
-- Is the default reply short and quiet unless verbose was requested?
+Before finalizing each entry, verify:
+- Standalone reading, source fidelity, and copy-paste specificity all pass.
+- `capture_depth` is no heavier than the signal deserves; `status` bounds the claim (`done`, `ongoing`, `risk`, `decision`).
+- `reporting.outcome_candidate.kind` (when present) avoids overstating evidence; git/files/docs/logs are treated as evidence, not outcomes.
+- Daily, Weekly, and Monthly can recover state change and next gate from factual fields without pre-written prose.
+- Every visible commit `source_refs` item includes absolute repository root in `path` when known; `repository_snapshot` uses full committed `HEAD` object id and never implies uncommitted work is included.
+- `artifact_context`/dossiers appear only when material; any `source_required` artifact lacking a durable locator triggers the preservation warning.
+- Checkpoint entries record durable stage signals, not command-by-command logs.
 
 ## Anti-Patterns
 
-- Do not fabricate fields to satisfy the schema.
-- Do not ask confirmation questions just to enrich optional fields.
-- Do not preserve process noise that would never appear in a daily or weekly
-  review.
-- Do not use checkpoint mode to record command-by-command progress.
-- Do not scan host-wide transcript directories directly; day mode reads only
-  manifests created by the opt-in Tracework hook.
-- Do not read a transcript until its project and reporting group pass scope
-  classification.
-- Do not split one coherent feature across many entries.
-- Do not write new entries with `source: "arch-doc"`; that source is
-  legacy-only.
+- Do not fabricate fields to satisfy the schema or ask confirmation questions just to enrich optional fields.
+- Do not preserve process noise or split one coherent feature across many entries.
+- Do not roam or inspect host transcript directories directly from the model; day mode discovers local session metadata strictly through the bundled read-only helper (`<this-skill>/scripts/tracework_sessions.py`) and reads transcript bodies only after scope classification and user confirmation pass.
+- Do not write new entries with `source: "arch-doc"`; that source is legacy-only.
 - Do not generate formal Stage/Pipeline architecture documents from this skill.
