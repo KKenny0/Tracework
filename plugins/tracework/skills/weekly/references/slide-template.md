@@ -167,8 +167,15 @@ versioned copy.
    research or semantic invention; fitting may shorten or remap copy without
    changing facts, evidence boundaries, or necessary limits; a needed split
    returns to content arrangement.
-7. For a requested template-native PPTX, apply the contract's render/verify,
-   versioning, and scoped-revision rules before acceptance.
+7. Check whether a colleague can explain the effect of each retained technical
+   term or field group from the page. Verify examples against their inputs.
+8. Recompute reported totals, ranges, means, medians, ratios and percentiles
+   from available rows using the stated population and method. Round last.
+   Match titles, text, visuals and notes. Reopen sources for conflicts. Remove
+   unresolved summaries, keep reliable detail and name the gap. Distinguish
+   design, offline tests, live-environment verification and production use.
+9. For editable PPTX only, verify the current baseline, allowed changes,
+   native editability, notes, versioned output and every rendered page.
 
 After at most one bounded repair, do not emit a deck that still misses a
 material goal lane, exposes implementation inventory or internal coverage

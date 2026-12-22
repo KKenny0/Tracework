@@ -187,6 +187,31 @@ class SessionScanTest(unittest.TestCase):
         self.assertEqual(parsed["session_scan"]["retention_days"], 30)
         self.assertEqual(parsed["daily_note"]["repos"], ["/tmp/one", "/tmp/two"])
 
+    def test_shared_index_uses_global_retention_across_projects(self) -> None:
+        config = self.home / ".tracework/config.yaml"
+        config.write_text("session_scan:\n  enabled: true\n  retention_days: 7\n", encoding="utf-8")
+        for project, days in ((self.work, 1), (self.personal, 90)):
+            with (project / ".tracework/config.yaml").open("a", encoding="utf-8") as stream:
+                stream.write(f"session_scan:\n  retention_days: {days}\n")
+
+        for owner, trigger, age in ((self.personal, self.work, 3), (self.work, self.personal, 10)):
+            with self.subTest(age=age):
+                session_id = f"aged-{age}"
+                manifest = self.observe(session_id, owner, owner / "session.jsonl", "claude")
+                path = self.index / "claude" / f"{session_id}.json"
+                manifest["last_seen_at"] = (dt.datetime.now().astimezone() - dt.timedelta(days=age)).isoformat()
+                path.write_text(json.dumps(manifest), encoding="utf-8")
+                self.observe(f"trigger-{age}", trigger, trigger / "session.jsonl")
+                self.assertEqual(path.exists(), age < 7)
+
+    def test_project_can_disable_observation(self) -> None:
+        with (self.work / ".tracework/config.yaml").open("a", encoding="utf-8") as stream:
+            stream.write("session_scan:\n  enabled: false\n")
+        self.run_helper("observe", payload={
+            "session_id": "disabled", "transcript_path": "session.jsonl", "cwd": str(self.work),
+        })
+        self.assertFalse(self.index.exists())
+
     def test_disabled_hook_is_a_noop(self) -> None:
         (self.home / ".tracework" / "config.yaml").write_text(
             "session_scan:\n  enabled: false\n",

@@ -364,6 +364,8 @@ class DailyReporting(unittest.TestCase):
             'weekly slides': ([weekly/'SKILL.md', shared, weekly/'references/weekly-analysis-contract.md', weekly/'references/weekly-slides-contract.md', weekly/'references/slide-template.md'], 39000),
             'monthly raw': ([monthly_dir/'SKILL.md', shared, monthly_dir/'references/worklog-summary-template.md', monthly_dir/'references/monthly-source-review.md'], 24500),
         }
+        pptx_contract = weekly / 'references/weekly-pptx-contract.md'
+        paths['weekly editable PPTX'] = (paths['weekly slides'][0] + [pptx_contract], 43000)
         for name, (files, budget) in paths.items():
             count = sum(len(p.read_text(encoding='utf-8')) for p in files)
             print(f'{name}: {count}/{budget} characters')

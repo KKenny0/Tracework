@@ -122,7 +122,7 @@ def session_scan_settings(cwd: Path) -> tuple[bool, int]:
         return False, 30
     enabled = section.get("enabled") is True
     retention = section.get("retention_days", 30)
-    if not isinstance(retention, int) or retention < 1:
+    if type(retention) is not int or retention < 1:
         retention = 30
     return enabled, retention
 

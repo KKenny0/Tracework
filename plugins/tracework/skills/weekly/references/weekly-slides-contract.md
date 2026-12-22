@@ -48,6 +48,12 @@ the audience already assumes or holds as stale/misconceived, and focus slide
 copy on the gap between that prior expectation and this week's change rather
 than re-explaining known context.
 
+For a technical update, lead with this week's change in the use case and
+its effect on consumers. Distinguish expected benefits from measured results.
+Replace internal stage IDs with their function. Keep familiar terms. Explain
+unfamiliar mechanisms by their effect on first use. Keep exact API keys where
+needed and explain related fields together through one grounded case.
+
 ## Result Selection and Goal Narratives
 
 **Slides only.** Select a result only when removing it would change the primary
@@ -251,6 +257,27 @@ When the grounded shape clearly implies one primary representation, use it
 directly (table, tree, trace, image pair); the maker keeps that form. When no
 shape dominates, the maker chooses the visual translation.
 
+### Technical explanations and measurements
+
+Choose only steps that help the audience judge the result. These examples
+guide selection, without prescribing page counts or forcing a full recap.
+
+- Structured generation: follow one case from input and prompt constraints
+  through actual output to consumer filters, retained facts and use. Show
+  only relevant JSON fields, disclose omissions and label illustrative data.
+- Performance: locate the bottleneck, explain the change, compare like runs
+  and name the operating limits.
+- Infrastructure: connect the constraint to the change, operation,
+  verification environment and remaining rollout conditions.
+
+Keep decisive figures beside the claim they support. Group comparable
+benchmarks at the end of a lane only if comparison changes a decision or
+confidence. Record source, sample size, units, environment, timing boundaries,
+outliers, failovers and aggregation method in the evidence packet. Separate
+stage from end-to-end time and peak sample from overall rates. Distinguish
+unmeasured, unavailable and inapplicable cells. Include latency, quality,
+tokens, cache and cost only where relevant. Keep calculation details in notes.
+
 ### Page independence and merge or split
 
 A candidate becomes a page only when it carries an independent supported claim,
@@ -324,28 +351,11 @@ Brief or another model.
 
 ## Optional Template-native PPTX
 
-**Slides only and only when explicitly requested.** Treat the user-supplied
-PPTX as the visual source. Use an existing presentation capability when the
-runtime provides one; otherwise stop at Markdown and state the capability
-boundary.
-
-- Inspect every source slide; map each output slide to a real one, duplicate
-  it, edit inherited elements rather than rebuilding its style, and preserve
-  master, layout, typography, spacing, and native editability.
-- If copy does not fit, shorten, remap, or split. Do not shrink or flatten it.
-- Render and inspect every final page; verify template fidelity and overflow.
-- Write a versioned copy and preserve its predecessor.
-- Carry the deck's speaker notes into the PPTX notes pane and spot-check them
-  at delivery.
-- Apply one evidence or user-comment revision to affected claims and dependent
-  pages without re-deciding unrelated pages. Keep stable page ids where the
-  cognitive job survives; reorder pages only when changed evidence changes the
-  claim sequence. Formatting-only differences are not a revision.
-
-Do not add a renderer, a closed style gallery, a persistent template registry,
-or a custom history database to Tracework. A template path is an explicit run
-input and versioned files provide rollback.
-
+For explicitly requested editable output, apply `weekly-pptx-contract.md`
+in this directory. Preserve native elements, notes and prior versions. If
+presentation tools are unavailable, deliver Markdown and state the limitation.
+Use existing tools. Do not add a renderer, style gallery, template registry
+or history database to Tracework.
 
 ## Deck Workflow
 

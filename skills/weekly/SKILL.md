@@ -20,6 +20,7 @@ Precedence: `slides > quick > brief`. Always read `references/reporting-narrativ
 - `quick`: conversation-only 1–7 bullets + at most 3 carried risks/decisions; no file write. Quick must not load analysis or templates.
 - `brief` (default): read `references/weekly-analysis-contract.md` and `references/weekly-brief-template.md`; brief must not load slides rules or `references/slide-template.md`.
 - `slides` (explicit weekly PPT only): read `references/weekly-analysis-contract.md`, `references/weekly-slides-contract.md`, and `references/slide-template.md` (do not write a Brief first).
+  Only for explicit editable PPTX creation or revision, also read `references/weekly-pptx-contract.md`.
 
 ## Workflow
 1. Default period: current Monday through today. Run `python <this-skill>/scripts/tracework_raw.py read-report --report weekly --cwd <project-root> --start YYYY-MM-DD --end YYYY-MM-DD` (add `--scope` only on explicit request). Honor `profile.weekly_mode` (`report` default vs `tech`). Write `{vault}/Work Diary/Weekly/{YYYY-WNN}.md` only for normal scoped vault runs (ask before overwriting unless requested).

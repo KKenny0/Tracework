@@ -80,6 +80,11 @@ session_scan:
   retention_days: 30         # local session manifests, not transcript copies
 ```
 
+The shared session index uses only the global `session_scan.retention_days`
+(default 30 days). Project settings may override `session_scan.enabled`,
+but cannot shorten or extend retention for any project. Expiry removes index
+metadata and scan progress, leaving original transcripts intact.
+
 Output paths remain optional under `daily_note`, `weekly_outline`, and
 `monthly_review`.
 

@@ -306,6 +306,9 @@ def find_project_config(cwd: Path) -> Path | None:
 def merge_configs(global_cfg: dict[str, Any], project_cfg: dict[str, Any]) -> dict[str, Any]:
     merged = dict(global_cfg)
     for key, value in project_cfg.items():
+        if key == "session_scan" and isinstance(value, dict):
+            # One shared index must have the same lifetime regardless of which project triggers cleanup.
+            value = {k: v for k, v in value.items() if k != "retention_days"}
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
             nested = dict(merged[key])
             nested.update(value)
