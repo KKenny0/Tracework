@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
@@ -19,6 +20,52 @@ SESSION_HELPER = REPO_ROOT / "skills" / "capture" / "scripts" / "tracework_sessi
 RAW_HELPER = REPO_ROOT / "skills" / "capture" / "scripts" / "tracework_raw.py"
 TARGET_DATE = dt.datetime.now().astimezone().date().isoformat()
 TARGET_WEEK = dt.date.fromisoformat(TARGET_DATE).strftime("%G-W%V")
+
+
+class CaptureDraftTests(unittest.TestCase):
+    def check_preview(self, entries, *, invalid=False):
+        metadata = dict(timestamp="2026-05-28T09:30:00+08:00", source="session-recap",
+                        type="decision", archetype="investigation", capture_depth="deep")
+        entries = [metadata | entry for entry in entries]
+        with tempfile.TemporaryDirectory() as directory:
+            result = subprocess.run(
+                [sys.executable, "-B", "-X", "utf8", str(SESSION_HELPER.with_name("check_draft.py"))],
+                input=json.dumps(entries, ensure_ascii=False).encode("utf8"),
+                cwd=directory, capture_output=True, check=not invalid,
+            )
+            self.assertEqual(list(Path(directory).iterdir()), [])
+            if invalid:
+                self.assertNotEqual(result.returncode, 0)
+                return result.stderr.decode()
+            return json.loads(result.stdout)
+
+    def test_direct_path_still_requires_reference_id(self):
+        error = self.check_preview([{"summary": "完成评测。", "context": "重放历史样本。",
+                                     "source_refs": [{"type": "eval", "path": "report.md"}]}], invalid=True)
+        self.assertIn("source_refs[0].ref", error)
+
+    def test_distinct_outcomes_share_provenance(self):
+        refs = [{"type": "conversation", "ref": "case", "note": "x" * 1500}]
+        self.assertEqual(self.check_preview([
+            {"summary": "保留签收记录。", "context": "重试只发送未签收行。", "source_refs": refs},
+            {"summary": "过期记录导致重复投递。", "context": "重试窗口长于保留期。", "source_refs": refs},
+        ]), [])
+
+    def test_cross_entry_repeat_and_settings(self):
+        issues = self.check_preview([
+            {"summary": "改用增量发送。", "context": "全量重试导致重复投递。"},
+            {"summary": "重试通过。", "context": "采用 fast/inline/json。",
+             "exploration_paths": ["改用增量发送。"]},
+        ])
+        self.assertTrue(any("1.context" in issue for issue in issues))
+        self.assertTrue(any("1.exploration_paths[0]" in issue and "0.summary" in issue for issue in issues))
+
+    def test_comparison_and_derived_change(self):
+        entries = [{"summary": "两组均分为 22.5、23.7。", "context": "仅测试短篇。"}]
+        self.assertEqual(self.check_preview(entries), [])
+        entries.append({"summary": "均分提高 1.2 分。", "context": "后续需覆盖长篇。"})
+        issues = self.check_preview(entries)
+        self.assertTrue(any("0.summary" in issue and "1.summary" in issue for issue in issues))
 
 
 def target_timestamp(hour: int, minute: int = 0, second: int = 0) -> str:

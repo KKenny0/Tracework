@@ -1,6 +1,6 @@
 # Capture Entry Writing
 
-Read before drafting raw entries. Keep every entry faithful, standalone, and specific.
+Read before drafting raw entries. Keep the session faithful, specific and free of repeated claims.
 
 ## Continuity & Lifecycle Closing
 
@@ -20,45 +20,69 @@ Choose one primary archetype (pick the strongest durable signal when multiple ap
 
 ## Signal Extraction
 
-Extract only session-supported facts and decisions. Build a short standalone explanation first—problem or goal, key cause or constraint, chosen action and rationale, observed result, and remaining gate—stating who acted on what and what changed in ordinary project language. Keep reported evidence distinct from directly checked results, preserve material changes of direction, and keep missing reasons unknown. A checkpoint needs only enough context to explain its new result.
+Write for a colleague returning to the project who knows the domain but has forgotten this session. Start with the change they need to understand to resume work. A checkpoint needs only enough context to explain its new result.
 
-Preserve first-hand specifics already present in the session instead of smoothing them into bland neutral prose: keep exact measured before/after numbers, concrete failure causes, reversals of mind (`assumed X -> disproved by Y -> chose Z`), and the user's crisp trade-off phrasing. Name the concrete actor and cause directly rather than passive evasion when known, without inventing facts or interrogating the user.
+For a decision or material investigation, reconstruct the comparison before filling fields. Use the following questions to select facts, skipping those that do not apply:
 
-Distribute that explanation across existing fields without repeating the full narrative:
+1. What did the previous approach do, where did it fail, and what question drove the work?
+2. For each material approach, what stayed fixed, what changed in behavior, and why was that expected to help? Trace the relevant input, rule or state change through to its consequence.
+3. What happened in each comparison? Separate expectations from observations and reported results from direct checks. Keep counterexamples and implementation defects beside the result they qualify.
+4. Which evidence or constraint determined the choice? Preserve any change of mind, lesson the session established and remaining decision. Keep missing reasons unknown.
+
+When a late recap gives only labels or flags, look back to earlier visible explanations and, where permitted, the specific design or implementation material already cited in scope. Keep proposals distinct from executed behavior. If the mechanism is still missing, say what is unknown alongside the observed result. Never infer behavior from names or expand transcript scope.
+
+## Select facts across the session
+
+First resolve corrections. Locate review findings, errata and retractions across the permitted evidence, including quoted early claims in later review messages. Read the finding below each quote. Use the corrected observation and its source in place of the superseded statement. For shared counts across stages, check each stage’s actual input, action and output separately. Identical counts do not establish identical behavior. Distinguish a restriction from removal, and source records from what the receiver actually saw. If evidence conflicts without resolution, state only the supported common ground.
+
+Before writing JSON, select claims across the entire session. Do this within the same capture, including previews. Do not output planning notes.
+
+1. Start with the final disposition of each independent outcome. Fold earlier proposals into the one reason the team changed course. A later review owns only its new finding or changed decision. Refer back by name. Do not retell the baseline, selection, score or stopped run.
+2. Assign each fact to one field before drafting. Treat “adopt X”, “keep X” and “X remains the baseline” as one choice. Keep an option, its failure mechanism and its disposition together. A later question must identify a real unresolved choice in the source. Never turn every limitation into a question.
+3. Pair each result with its closest available source now. For comparisons inventory the final reports for each arm and scoring view explicitly cited in scope. Preserve their exact locators in typed source_refs. An input folder, run summary, transcript or commit alone cannot replace an available score report. If only a reported result is available, cite that passage. Never construct paths from naming patterns. Keep this evidence inventory separate from the prose budget.
+4. Write the shortest account that preserves those claims. Deep capture adds causal detail, not a run history. Aim for 1 sentence per field or list item, typically 40–100 Chinese characters or 20–45 English words. For a broad deep session aim for about 500–700 Chinese characters or 250–350 English words per independent outcome on average, less for supporting repairs. Exclude locators and metadata. These are editing cues, never quotas or truncation limits. Preserve material facts even when longer.
 
 - `summary`: concrete change or finding and boundary reached
-- `context`: problem and shortest causal explanation
+- `context`: the constraint or causal link missing from the summary
 - `motivation`: why the work was needed now, when it adds to `context`
 - `impact`: supported consequence, distinguishing observed from expected
-- `exploration_paths` and `abandoned_alternatives`: material attempts, results, and rejection reasons (abandoned alternatives require explicit consideration and rejection with reasons; doc omissions or feedback additions are revision deltas, never abandoned alternatives)
+- `exploration_paths`: connect a material change in behavior to its result. When a repair already explains the mechanism, name it briefly and focus on what the comparison isolated, what stayed fixed and what was observed.
+- `abandoned_alternatives`: reserve for explicitly considered and rejected options with reasons. Keep a rejected path here once. Document omissions and feedback additions are revision deltas.
 - `open_questions`: remaining decision, evidence gap, or next useful action
 - `lifecycle_transition`: exact `subject` ID from `open_states` when closing a prior open question, risk, or decision
 - `commitments` (payload array): weekly/period goal (`{"target_week": "YYYY-WNN", "statement": "...", "commitment_state": "confirmed", "closure_criterion": "...", "source": "capture_goal"}`)
-- evidence and artifact fields: locators and detail needed to inspect claims
+- Evidence: prefer direct reports or artifacts over intermediate inputs. Use a typed locator once. Keep notes for provenance or scope only. Reserve `evidence_refs` for additional evidence. Use `artifact_context` only for durable changes with distinct information to preserve.
+- Reporting: give a bounded consequence only when it adds information. Omit optional restatements. Keep proposed next steps distinct from commitments.
 
-Keep proposed next steps proposed unless explicitly committed. Skip process noise unless it explains a durable signal.
+Explain essential terms by behavior on first use in the set. Keep the limit that qualifies a claim beside it. Use short sentences.
 
-## Standalone Explanation
+Example exploration path when an import retry changed scope:
 
-Write for a project colleague who did not attend the session so `summary` and `context` stand alone without transcripts, evidence links, or code decoding:
+- Weak: `"B used selective=true, batch=100. Duplicates fell from 8 to 0."`
+- Useful: `"The importer still validates the full batch. After a timeout it resends only rows without a receipt, so accepted rows are skipped. Replaying the same 100 rows produced 0 duplicates, down from 8."`
 
-- Explain necessary terms, abbreviations, code names, and metric denominators inline on first use through their behavior; replace plan-item numbers with the task when known, or mark missing context as a limit.
-- Put key cause beside consequence, and keep acceptance-blocking limits beside local successes instead of hiding limits in `open_questions`.
-- Keep file counts, version strings, hashes, and error codes in detail fields unless an identifier distinguishes the subject, while retaining material scope limits, quotas, and comparison bases in the main text.
-- Prefer short sentences; `deep` adds supported trade-offs and reasoning, not an inventory of commands, files, and checks.
+### Whole-set editing pass
 
-Example (one malformed import row rejected the whole batch; local tests support retrying only invalid rows, unshipped):
+For **deep** capture, run `python -B -X utf8 <this-skill>/scripts/check_draft.py` with the complete draft entry array on UTF-8 stdin, including for read-only previews. Use a literal here-string or heredoc, never interpolate transcript content as shell code. No files or vault access required. A nonzero exit is a schema failure. Correct the full candidate and rerun before returning it. Every source_refs item requires both type and a nonempty ref, even when path is provided. Review every diagnostic, revise in this capture and recheck. If execution is unavailable apply the same checks inline. The checker highlights likely problems, not semantic correctness. Never delete decisive evidence to silence a length warning or duplicate facts by splitting entries.
 
-- Weak: `"Validated selective repair closure; four-file plan pending."`
-- Useful: `"A malformed row caused valid import rows to be rejected too; local tests support retrying only invalid rows, but the change has not shipped."`
+- In comparative work start with the selected approach's behavior in execution order: what goes into it, how it transforms information and what reaches the next stage. State what the challenger replaces. Never substitute settings for the selected behavior. Describe the experiment alongside its decision unless the tooling has its own durable outcome.
+- For deep comparisons default to omitting optional reporting, impact and artifact_context. Add only distinct consequences or material artifact changes required by the session. Keep conversation IDs exact, with step ranges in notes. Keep only direct evidence for retained claims and required provenance.
+- A completed repair gets one concrete before/after example per distinct defect. Explain a compatibility constraint once alongside the rejected alternative. Leave module filenames and routine test counts in the evidence. Retain decisive metrics and counterexamples. Do not enumerate test runs, partial attempts, positive per-case scores already covered by a mean, or the same failure in both paths and rejections.
+- For each metric and population use one representation across the session. Prefer the comparable values with their units and denominator. Drop derived differences, relative changes, and totals already given elsewhere even if rounding differs. Keep a subgroup regression when the aggregate hides it. When the scope changes, use the matching baseline and leave unrelated population statistics in the source. Keep an unresolved decision separate from an implementation plan.
 
-### Before Writing
+Before preview or persistence, check the assembled set against the selected facts and sources. Revise internally until it passes. No second editor is required.
 
-Pass all three checks before persistence (valid JSON alone does not pass):
+- Read summaries, paths, rejections, questions, lifecycle reasons, reporting and notes together by subject. Remove repeated meaning even across different fields. If a summary lists everything the paths explain, retain only the decision and its distinguishing mechanism there. Omit optional fields that add no fact. Keep required identifiers.
+- Compress by removing subordinate clauses and entire low-value items. Keep one comparison with its basis, one example per distinct failure mechanism and exceptions that affect interpretation. Cut flag lists, call and test counts, intermediate runs, implementation inventories, secondary breakdowns and speculative follow-ups unless decisive. Move exact locations into references.
+- Check each combined claim against later corrections before returning it. Check the other direction too. Restore any lost mechanism, exception, scope, correction, uncertainty or direct report locator. Verify reported vs observed status. Do not strengthen a recommendation to a decision.
 
-1. **Standalone reading:** using only `summary` and `context`, a colleague can state the problem, what changed or was learned, and why; using the whole entry, they can state what evidence supports and what remains unresolved. Known continuing work reuses the exact prior `work_stream`.
+Example across two entries: if the decision says “Keep receipt-based retries because accepted rows are skipped”, a later audit can add “Expired receipts let 3 of 80 rows through twice”. Drop “Continue receipt-based retries” from the audit. Keep the actual unresolved choice once, such as whether to extend retention or shorten the retry window, only if discussed.
+
+Pass all three checks for previews and persistence:
+
+1. **Session coherence:** read the set together. With approach names and settings hidden, can a colleague recover what changed, why, and what remains unresolved? Remove paraphrased duplicates across summaries, paths, impacts, questions and reporting. Keep distinct evidence and required structural identifiers.
 2. **Source fidelity:** every material fact—final choice and rationale, rejected alternatives, scope/quotas, numbers with comparison basis, and unresolved boundaries—survives without conflating plan with implementation, replay with new execution, or reported claims with direct checks. Narrow unsupported causality rather than smoothing the story.
-3. **Copy-paste specificity:** ask whether `summary` and `context` could describe another project's ticket on the same topic. If yes, replace generic wording with this session's concrete object, measured delta, or failure mechanism from visible evidence, without fabricating details or asking follow-up questions.
+3. **Copy-paste specificity:** could the explanation describe another project's ticket on the same topic? Recover this session's concrete failure, measured change or reversal from visible evidence. A unique identifier or exact score alone cannot explain a design. Check the paths and rejection reasons as well as the main text.
 
 ## Raw Entry Shape & Field Expectations
 
@@ -87,7 +111,7 @@ Run `python <this-skill>/scripts/tracework_raw.py schema` for full live enums an
   "lifecycle_transition": {"subject": "exact open_states subject ID", "from": "open", "to": "answered", "reason": "why"},
   "source_refs": [{"type": "commit | repository_snapshot | issue | eval | doc | conversation | other", "ref": "id", "path": "/abs/path", "url": "https://...", "note": "short note"}],
   "motivation": "why needed now",
-  "exploration_paths": ["approach tried -> observed outcome"],
+  "exploration_paths": ["what changed relative to the baseline, how it worked and what happened"],
   "abandoned_alternatives": ["approach rejected -> reason"],
   "open_questions": ["unresolved question or next gate"],
   "root_cause": "repair-only cause"

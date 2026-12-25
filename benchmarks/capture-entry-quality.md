@@ -30,6 +30,19 @@ write tools and output drafts without changing the vault. Record this limitation
 such runs do not test reference discovery, persistence, or artifact side effects.
 Check those separately using packaging checks and a scoped reference-read smoke.
 
+For a reproducible decision comparison, give each version only the two
+`prompt` values from [the decision cases](fixtures/capture-decisions.json)
+and the routine edit below as independent sessions, in that order. Withhold
+names and assertions. Save a JSON array of three sessions per run. Each
+session holds its entry list or a single entry object for a one-entry session.
+Run `python benchmarks/run_capture_quality_eval.py drafts.json` on each array.
+The screen flags copied configuration lists in the comparison paths, missing
+paths, verbatim repeated sentences across fields and entries, missing direct
+report locators, invented rejections in the supplier case and expansion of the
+routine edit. Check paraphrases manually across the set. Repeated structural
+identifiers and the standard repository snapshot note are exempt. Review the printed assertions against the source separately. Running
+without arguments checks fixed examples only and writes no readability grade.
+
 Include [the synthetic routine edit](fixtures/capture-routine-edit.md) as a
 simple control: the capture should stay lite, retain the path correction and
 reported diff check, and avoid claiming the command or tests were executed.
@@ -81,16 +94,20 @@ the evidence. Store a pass/fail and source/output excerpts for each assertion.
 Automate JSON and count checks where useful; semantic claims need source review.
 A fidelity failure makes that output ineligible to win on readability.
 
-## Standalone reading
+## Session coherence
 
-First show only `summary` and `context` to a reader without the transcript. Ask
-what problem the work addressed, what changed or was learned, and why. Then show
-the whole entry and ask what the evidence supports and what remains unresolved.
-The reader should be able to answer four standalone questions directly:
-1. What was done (concrete action and specific object)?
-2. What was incrementally added over visible predecessor work?
-3. Which result does the evidence support?
-4. What remains pending implementation or verification?
+Read the complete set for each session together. Identify the change relative
+to prior work, its mechanism, the deciding observation and the remaining gate.
+Hide approach labels and settings for comparisons. Check that the reader can
+recover the differences and limitations somewhere in the set. Accept an
+explicit gap when the source supplies only settings.
+
+Mark each material claim where it first appears. Flag paraphrases elsewhere,
+including reporting and evidence notes. Shared names, structural identifiers
+and necessary comparison bases are not repeated claims. Flag run inventories
+that could be removed without changing the decision, evidence limits or next
+action. Fail fidelity if trimming loses a reversal, counterexample or decisive
+measurement. Record excerpts for both omissions and duplication.
 
 Grade these properties on a 0-2 scale:
 
@@ -102,7 +119,7 @@ Grade these properties on a 0-2 scale:
 | Information hierarchy | Process inventory or repetitive prose | Mixed detail levels | Main text orients, detail supports |
 | First-hand specificity | Generic ticket-style prose copy-pasteable to another project, or session specifics smoothed away | Concrete object kept, but key reversal, cause, or metric flattened | Specific object, measured delta/cause, and material reversals survive in plain language without padding |
 
-Score the output, not the presence of a required phrase. A short routine entry
+Score the session, not the presence of a required phrase. A short routine entry
 can earn full marks without a cause, alternative, or risk the source never gave.
 Allow essential identifiers in the main text when explained. Do not reward
 longer prose, fewer technical words, or extra entries by themselves.

@@ -199,7 +199,7 @@ subagents:
    c. **Synthesize entries** after reading all chunks for that project and date:
       - Produce normally 1-3 entries per project-date (at most 5 for an
         unusually broad day).
-      - Pass all three checks in `capture-entry-writing.md` (standalone reading,
+      - Pass all three checks in `capture-entry-writing.md` (session coherence,
         source fidelity, copy-paste specificity) plus Fruit Check and depth rules.
       - Default transcript claims to `evidence_boundary: recorded`; strengthen
         only when direct repository evidence supports the exact claim. Never

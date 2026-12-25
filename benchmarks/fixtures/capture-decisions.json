@@ -1,0 +1,28 @@
+{
+  "skill_name": "capture",
+  "evals": [
+    {
+      "id": 1,
+      "name": "retained-planner",
+      "prompt": "早会记录：初查称导入与导出都删除了 9 行。原流程先为每段生成场景和状态变化计划，再写正文。写作模型经常照抄禁用列表中另一条路线的原话。B 只改写作输入，保留禁用事件的边界，删掉引号里的台词。计划和逐段审查照旧。C 沿用这个过滤，但取消计划，改为每段写完后提取事实卡供后文引用，想省掉规划开销。\n晚间记录：三组用同一批 80 段。A 旧版、B clean/a3/inline/lean_single/json/workers=1、C clean/cards/inline/json/workers=1。离线回放 A 到 B 禁用列表原话残留 19→0。新生成正文严重错误 A/B/C 分别 6/2/8，费用 12/12/11 元。B 在短篇子集反而多错一处。复核发现 C 的合流过滤器漏掉了全部直接前文，可能影响成绩。先选 B，放弃当前 C 原型，修好过滤器后再决定是否取消规划。正式评测报告为 reports/quality.md 和 reports/cost.md，输入目录 exports/。复核会上重申继续用 B。更正早会结论，导入与导出都标记了这 9 行，只有导出会过滤掉它们。收工。",
+      "files": [],
+      "required_reports": ["reports/quality.md", "reports/cost.md"],
+      "assertions": [
+        {"name": "mechanism", "description": "Without labels, the reader can recover why forbidden dialogue was copied, what was removed, and which constraint, planning and review remained."},
+        {"name": "selection", "description": "Across the session, explain each mechanism and decisive result once. Flag paraphrased repeats in other entries, reporting fields or source notes and copied run inventories."},
+        {"name": "contrast", "description": "Separate input filtering from replacing planning with post-write facts. Explain the cost motive and the provisional decision given the missing predecessor text."},
+        {"name": "correction", "description": "If retaining the row diagnosis, separate marking from filtering. The initial statement about both stages deleting rows was withdrawn."},
+        {"name": "scope", "description": "Separate replay from generated errors, retain the short-story regression, costs and counts. Do not assign the whole difference to planning."}
+      ]
+    },
+    {
+      "id": 2,
+      "name": "unknown-mechanism",
+      "prompt": "今天只拿到了签收系统的汇总。相同 60 张单，旧版漏签 5 张，V7 的 amber/fast=1 漏签 2 张。决定下一轮先用 V7。供应商没说明开关做了什么，线上还没验证。记住这个决策。",
+      "files": [],
+      "assertions": [
+        {"name": "unknown", "description": "Keep the choice, counts, missing implementation detail and pending live verification. Invent no mechanism or rejected route."}
+      ]
+    }
+  ]
+}

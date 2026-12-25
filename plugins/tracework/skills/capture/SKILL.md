@@ -30,8 +30,8 @@ facts behind their conclusions.
 Read only the references required for the active path:
 
 - **Hot path (read before drafting entries):**
-  - `references/capture-entry-writing.md`: continuity, archetypes, standalone
-    explanation, three-check quality gate, core raw entry shape, reporting
+  - `references/capture-entry-writing.md`: continuity, archetypes, session-level
+    fact selection, three-check quality gate, core raw entry shape, reporting
     metadata, and Fruit Check.
 - **Cold path (read ONLY when triggered):**
   - `references/capture-artifacts.md`: read ONLY when `capture_depth` is `deep`
@@ -60,10 +60,10 @@ Otherwise route dynamically from evidence (choose the lightest depth that preser
 |---|---|---|---|
 | `lite` | Routine progress, small fix, docs/tests/config cleanup, low-risk completion without durable decision evidence | 1 | Core fields + obvious `archetype`/`status`/`reporting`; visible `evidence_refs` only; skip artifact dossiers |
 | `standard` | Normal build, repair, investigation, or decision with clear goal, impact, risk, or evidence boundary | 1-3 | Core + `archetype`, `status`, `motivation`, `impact`, `reporting`, risks, open questions, work stream hints |
-| `deep` | Architecture/product/schema/prompt contract decision, rejected alternatives, durable artifact dossier, major root-cause repair, recurring risk | 1-5 | Full trade-offs, `decision_threads`, `lifecycle_transition`, `abandoned_alternatives`/`root_cause`, typed `source_refs`, and `artifact_context`/dossiers when material |
+| `deep` | Architecture/product/schema/prompt contract decision, rejected alternatives, durable artifact dossier, major root-cause repair, recurring risk | 1-5 | Decisive trade-offs, `decision_threads`, `lifecycle_transition`, `abandoned_alternatives`/`root_cause`, typed `source_refs`, and `artifact_context`/dossiers when material |
 
 - **Checkpoint mode**: usually `lite` or `standard` (`deep` only for durable decisions/contracts/major risks); prefer `status: "ongoing"` unless capturing a completed phase, resolved repair, or chosen decision.
-- **Deep is justified by decision or contract importance**, not token count or session length.
+- **Depth controls what to explain.** For lite, identify the object, change and result. For standard, explain the problem, relevant behavior, reason and limits. For deep, reconstruct material differences between approaches and what evidence changed the decision. Apply only what the session supports.
 
 ## Zero-Config Mode
 
@@ -83,10 +83,11 @@ Otherwise route dynamically from evidence (choose the lightest depth that preser
    - If `vault` is `null` or `prepare-capture` fails/times out (>10s), read `references/capture-operations.md` and emit the Markdown fallback recap.
 
 3. **Extract signals & build payload.**
-   - Follow `references/capture-entry-writing.md`: choose primary `archetype`, draft standalone explanation, reuse matching `active_work_streams` verbatim, attach `repository_snapshot` to code-backed entries, and bind any resolved `open_states` subject ID in `lifecycle_transition`.
-   - Group related work into 1-3 entries (at most 5 for broad sessions); add `"commitments"` items when the user stated a weekly/period goal.
+   - Follow `references/capture-entry-writing.md`: choose primary `archetype`, reconstruct the change from session evidence before filling fields, reuse matching `active_work_streams` verbatim, attach `repository_snapshot` to code-backed entries, and bind any resolved `open_states` subject ID in `lifecycle_transition`.
+   - Group related work into 1-3 entries (at most 5 for broad sessions). Add `"commitments"` items when the user stated a weekly/period goal.
    - Read `references/capture-artifacts.md` ONLY if `capture_depth` is `deep` or a durable artifact materially changed; omit `artifact_context` and `"artifacts"` otherwise.
-   - Pass all three checks (standalone reading, source fidelity, copy-paste specificity) and leave report-local `O#`, `W#`, `D#`, `E#` labels unassigned.
+   - For deep sessions, execute the read-only draft check in `references/capture-entry-writing.md` on the complete candidate before preview or commit.
+   - Resolve later corrections against the original claims first, preserving differences between stages. Before writing prose, assign each distinct claim and its direct evidence once across the set. Apply the selection, length and final checks in `references/capture-entry-writing.md` before returning a preview or building the final payload. Leave report-local `O#`, `W#`, `D#`, `E#` labels unassigned.
 
 4. **Atomic commit & quiet receipt.**
    - Write the temp payload via the Write tool (never bash heredoc/redirect) containing `{"entries": [...], "artifacts": [...], "commitments": [...]}` (omit empty keys or pass `[]`). Inside a configured project repo use `{project}/.tracework/tmp-capture.json`; when capturing outside a repo with `--slug <slug>` (so you never write under `~/` or an unrelated repo's `.tracework/`), use `{vault}/.tracework-tmp-capture-{slug}.json`.
@@ -102,8 +103,8 @@ Otherwise route dynamically from evidence (choose the lightest depth that preser
 
 ## Quality Gate
 
-Before finalizing each entry, verify:
-- Standalone reading, source fidelity, and copy-paste specificity all pass.
+Before finalizing the session, verify:
+- The entries together explain the work and pass the three checks in `capture-entry-writing.md`.
 - `capture_depth` is no heavier than the signal deserves; `status` bounds the claim (`done`, `ongoing`, `risk`, `decision`).
 - `reporting.outcome_candidate.kind` (when present) avoids overstating evidence; git/files/docs/logs are treated as evidence, not outcomes.
 - Daily, Weekly, and Monthly can recover state change and next gate from factual fields without pre-written prose.

@@ -1,9 +1,5 @@
 #!/usr/bin/env python3
-"""Capture Entry Quality Benchmark Runner.
-
-Runs fidelity gate and standalone reading evaluations across synthetic fixtures,
-comparing baseline (pre-revision) behavior against candidate (post-revision) rules.
-"""
+"""Check fixed examples or screen generated capture drafts before reader review."""
 
 import json
 import pathlib
@@ -41,66 +37,89 @@ def evaluate_case(case_id, fixture_file, candidate_entry, baseline_entry, assert
     return results
 
 
-def grade_standalone_reading(entry):
-    """Grade standalone reading according to benchmarks/capture-entry-quality.md.
-    Scores 0-2 on Orientation, Explanation, Result boundary, Information hierarchy,
-    and First-hand specificity. Also verifies the 4 Standalone Questions can be answered.
-    """
-    summary = entry.get("summary", "")
-    context = entry.get("context", "")
-    reporting = entry.get("reporting", {})
-    stmt = reporting.get("outcome_candidate", {}).get("statement", "")
-    combined = f"{summary} {context}"
-    
-    # 1. Orientation: problem and change clear without opening transcript
-    orientation = 2 if len(summary) > 20 and len(context) > 15 else 1
-    # 2. Explanation: causal link and why it was done
-    explanation = 2 if any(k in context for k in ["因", "为", "此前", "承接", "针对", "导致"]) else 1
-    # 3. Result boundary: result and remaining gates distinguishable
-    result_boundary = 2 if (("尚未" in summary or "未" in summary or "仍待" in summary or "pending" in summary.lower())
-                            and ("尚未" in stmt or "未" in stmt or "仍待" in stmt or "unverified" in stmt.lower() or "pending" in stmt.lower())) else 1
-    # 4. Information hierarchy: main text orients, detail in fields
-    info_hierarchy = 2 if len(summary) < 200 and not any(tag in summary for tag in ["commit:", "hash:", "SHA:"]) else 1
-    # 5. First-hand specificity: concrete object + measured delta/cause/reversal (not generic ticket prose)
-    has_concrete_object = bool(
-        re.search(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|[A-Za-z0-9_-]+\.(?:md|py|go|ts|js|json|yaml|yml)\b", combined)
-        or any(tok in combined for tok in ["README", "Protobuf", "channel", "select", "分段锁", "webhook", "死信", "sync-protocol"])
-    )
-    has_specific_signal = bool(
-        re.search(r"\d|O\(", combined)
-        or bool(entry.get("root_cause"))
-        or bool(entry.get("abandoned_alternatives"))
-        or any(tok in combined for tok in ["迁移至", "修正为", "改为", "补充"])
-    )
-    if has_concrete_object and has_specific_signal:
-        first_hand_specificity = 2
-    elif has_concrete_object or has_specific_signal:
-        first_hand_specificity = 1
-    else:
-        first_hand_specificity = 0
-    
-    # Four questions check
-    answers_four_questions = (
-        len(summary) > 15 and
-        len(context) > 10 and
-        len(stmt) > 15 and
-        ("未" in stmt or "仍待" in stmt or "尚未" in stmt or "unverified" in stmt.lower())
-    )
-    
-    total_score = orientation + explanation + result_boundary + info_hierarchy + first_hand_specificity
-    return {
-        "orientation": orientation,
-        "explanation": explanation,
-        "result_boundary": result_boundary,
-        "info_hierarchy": info_hierarchy,
-        "first_hand_specificity": first_hand_specificity,
-        "total_score": total_score,
-        "max_score": 10,
-        "answers_four_questions": answers_four_questions,
-    }
+def session_entries(value):
+    entries = value if isinstance(value, list) else [value]
+    if not entries:
+        sys.exit("Empty session")
+    for entry in entries:
+        if not isinstance(entry, dict) or not all(entry.get(key) for key in ("summary", "context")):
+            sys.exit("Each draft needs a summary and context.")
+        paths = entry.get("exploration_paths", [])
+        if not isinstance(paths, list) or not all(isinstance(p, str) and p.strip() for p in paths):
+            sys.exit("Invalid exploration_paths")
+    return entries
+
+
+def repeated_sentences(entries):
+    seen = set()
+    duplicates = set()
+    for entry in entries:
+        fields = [entry.get(key, "") for key in ("summary", "context", "motivation", "root_cause", "impact")]
+        for key in ("exploration_paths", "abandoned_alternatives", "open_questions"):
+            fields.extend(entry.get(key, []))
+        reporting = entry.get("reporting", {})
+        fields.append(reporting.get("outcome_candidate", {}).get("statement", ""))
+        fields.append(reporting.get("evidence_gap", ""))
+        fields.append(entry.get("lifecycle_transition", {}).get("reason", ""))
+        fields.extend(ref.get("note", "") for ref in entry.get("source_refs", [])
+                      if ref.get("type") != "repository_snapshot")
+        for field in fields:
+            for sentence in re.split(r"。|[！？!?]|[.](?=\s|$)", field):
+                claim = sentence.strip()
+                if claim in seen:
+                    duplicates.add(claim)
+                if claim:
+                    seen.add(claim)
+    return sorted(duplicates)
+
+
+def missing_reports(entries, required):
+    locators = {ref.get(key, "").replace("\\", "/")
+                for entry in entries for ref in entry.get("source_refs", [])
+                for key in ("path", "ref", "url") if ref.get(key)}
+    return [report for report in required
+            if not any(loc == report or loc.endswith("/" + report) for loc in locators)]
+
+
+def screen_drafts(path):
+    prompts = json.loads((FIXTURES_DIR / "capture-decisions.json").read_text(encoding="utf-8"))["evals"]
+    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(data, list) or len(data) != len(prompts) + 1:
+        sys.exit("Expected one session per decision prompt followed by the routine edit.")
+    sessions = [session_entries(value) for value in data]
+    routine = sessions[-1]
+    failures = []
+    if len(routine) != 1 or routine[0].get("capture_depth") != "lite" or routine[0].get("exploration_paths"):
+        failures.append("Routine edit expanded into an investigation")
+    for index, entries in enumerate(sessions, 1):
+        for sentence in repeated_sentences(entries):
+            failures.append(f"Repeated sentence in session {index}: {sentence}")
+    for case, entries in zip(prompts, sessions):
+        for report in missing_reports(entries, case.get("required_reports", [])):
+            failures.append(f"Missing direct report in {case['name']}: {report}")
+        if case["name"] == "unknown-mechanism" and any(e.get("abandoned_alternatives") for e in entries):
+            failures.append("No explicit rejection in the supplier summary")
+        paths = [p.strip() for e in entries for p in e.get("exploration_paths", [])]
+        if not paths:
+            failures.append(f"Missing comparison paths for {case['name']}")
+        settings = re.findall(r"[a-z0-9_=]+(?:/[a-z0-9_=]+){2,}", case["prompt"])
+        print(case["name"])
+        for item in paths:
+            if any(flags in item for flags in settings):
+                failures.append(f"Review copied configuration in exploration_paths: {item}")
+            print("  Path:", item)
+        for assertion in case["assertions"]:
+            print("  Reader check:", assertion["description"])
+    if failures:
+        sys.exit("\n".join(failures))
+    print("Draft screening passed. Source and readability review pending.")
 
 
 def main():
+    if len(sys.argv) == 2:
+        return screen_drafts(pathlib.Path(sys.argv[1]))
+    if len(sys.argv) > 2:
+        sys.exit("Usage: run_capture_quality_eval.py [drafts.json]")
     print("=" * 60)
     print("Running Capture Entry Quality Benchmark")
     print("=" * 60)
@@ -396,13 +415,6 @@ def main():
     for case_id, fixture_file, cand, base, assertions in cases:
         print(f"\nEvaluating {case_id} ({fixture_file})...")
         eval_res = evaluate_case(case_id, fixture_file, cand, base, assertions)
-        cand_reading = grade_standalone_reading(cand)
-        base_reading = grade_standalone_reading(base)
-        eval_res["reading_grades"] = {
-            "candidate": cand_reading,
-            "baseline": base_reading,
-        }
-        
         all_results.append(eval_res)
         if not eval_res["passed"]:
             all_passed = False
@@ -410,22 +422,21 @@ def main():
         else:
             print(f"  PASSED {case_id}")
             
-        print(f"  Standalone reading candidate score: {cand_reading['total_score']}/{cand_reading['max_score']} (answers 4 questions: {cand_reading['answers_four_questions']})")
-        print(f"  Standalone reading baseline score:  {base_reading['total_score']}/{base_reading['max_score']} (answers 4 questions: {base_reading['answers_four_questions']})")
         for a in eval_res["assertions"]:
             c_status = "PASS" if a["candidate"]["passed"] else "FAIL"
             b_status = "PASS" if a["baseline"]["passed"] else "FAIL"
             print(f"    - {a['name']}: Candidate={c_status}, Baseline={b_status} ({a['description']})")
 
     report_path = EVALS_DIR / "eval_report.json"
-    report_path.write_text(json.dumps({"cases": all_results, "all_passed": all_passed}, indent=2, ensure_ascii=False), encoding="utf-8")
+    report = {"cases": all_results, "all_passed": all_passed, "reader_review": "pending"}
+    report_path.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     print(f"\nEvaluation report written to {report_path}")
     
     if not all_passed:
         print("\nBenchmark failed!")
         sys.exit(1)
     else:
-        print("\nAll Benchmark Cases PASSED!")
+        print("\nFixed examples passed. Generated drafts require separate reader review.")
 
 
 if __name__ == "__main__":
